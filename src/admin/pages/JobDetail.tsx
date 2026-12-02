@@ -1,0 +1,145 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { Check, CircleCheck, Download, MapPin, Plus, ShieldCheck, Star, X } from 'lucide-react';
+import type { JobDevice } from '@/types';
+import { useDB } from '@/store/db';
+import { toast } from '@/store/ui';
+import { useTitle } from '@/lib/hooks';
+import { addMonths, cn, dayKey, formatDate, formatINR, formatPhone, telHref, uid, waLink } from '@/lib/utils';
+import { jobCardText, jobDoneCustomerText, mapsLink } from '@/lib/messages';
+import { downloadHandoverPdf } from '@/lib/pdf';
+import { Button, ButtonA } from '@/components/ui/Button';
+import { Field, Input, Select, Textarea } from '@/components/ui/Field';
+import { Modal } from '@/components/ui/Overlay';
+import { WhatsAppIcon } from '@/components/brand/Brand';
+import { JOB_STATUS, KV, NumberInput, PageHeader, Section, StatusBadge } from '../ui';
+
+export default function JobDetail() {
+  const { id } = useParams();
+  const state = useDB();
+  const job = state.jobs.find((j) => j.id === id);
+  useTitle(job ? job.number : 'Job');
+  const [done, setDone] = useState(false);
+  const [amcOpen, setAmcOpen] = useState(false);
+  const [plan, setPlan] = useState({ plan: 'CCTV Care', visits: 2, amount: 2500 });
+  if (!job) return <div className="py-20 text-center"><p className="text-lg font-semibold">Job not found.</p><Link to="/admin/jobs" className="link mt-2 inline-block">Back to jobs</Link></div>;
+
+  const s = state.settings;
+  const tech = s.team.find((t) => t.name === job.technician);
+  const lead = job.leadId ? state.leads.find((l) => l.id === job.leadId) : undefined;
+  const margin = job.value - job.materialsCost;
+  const setDevice = (did: string, patch: Partial<JobDevice>) => state.updateJob(job.id, { devices: job.devices.map((d) => (d.id === did ? { ...d, ...patch } : d)) });
+  const hasAmc = state.amc.some((a) => a.jobId === job.id);
+  const progress = job.checklist.filter((c) => c.done).length;
+
+  return (
+    <>
+      <PageHeader
+        back={{ to: '/admin/jobs', label: 'Jobs' }}
+        title={<span className="flex flex-wrap items-center gap-3">{job.number}<StatusBadge map={JOB_STATUS} value={job.status} /></span>}
+        description={`${job.title} · ${job.customer.name}`}
+        actions={
+          <>
+            <ButtonA variant="whatsapp" href={waLink(tech?.phone ?? s.whatsapp, jobCardText(job, s))} icon={<WhatsAppIcon className="h-4 w-4" />} onClick={() => state.logNotice({ channel: 'whatsapp', audience: 'technician', to: tech?.phone ?? '', title: `Job card ${job.number} to ${job.technician}`, body: jobCardText(job, s) })}>Send job card</ButtonA>
+            {job.status === 'completed' ? (
+              <Button variant="outline" icon={<Download className="h-4 w-4" />} onClick={() => downloadHandoverPdf(job, s)}>Handover certificate</Button>
+            ) : (
+              <Button icon={<CircleCheck className="h-4 w-4" />} onClick={() => setDone(true)}>Mark completed</Button>
+            )}
+          </>
+        }
+      />
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="space-y-6">
+          <Section title="Checklist" description={`${progress} of ${job.checklist.length} done. Technicians tick these on site.`}>
+            <div className="h-1.5 overflow-hidden rounded-full bg-mist-100"><div className="h-full rounded-full bg-filament-x transition-all" style={{ width: `${(progress / Math.max(1, job.checklist.length)) * 100}%` }} /></div>
+            <ul className="mt-4 space-y-2">
+              {job.checklist.map((c) => (
+                <li key={c.id}>
+                  <button type="button" onClick={() => state.toggleChecklist(job.id, c.id)} className={cn('flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition', c.done ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-mist-200 hover:bg-mist-50')}>
+                    <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-md border', c.done ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-mist-300')}>{c.done && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>
+                    <span className={cn(c.done && 'line-through decoration-emerald-400')}>{c.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Section>
+
+          <Section title="Devices and warranty" description="Serial numbers go on the customer’s handover certificate." actions={<Button size="sm" variant="ghost" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => state.updateJob(job.id, { devices: [...job.devices, { id: uid('dv_'), name: 'Device', serial: '', warrantyMonths: 12 }] })}>Add device</Button>} bodyClass="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead className="bg-mist-50/80"><tr className="border-b border-mist-200 text-left text-xs uppercase tracking-wider text-mist-500"><th className="px-5 py-2.5 font-semibold">Device</th><th className="px-2 py-2.5 font-semibold">Serial number</th><th className="w-32 px-2 py-2.5 font-semibold">Warranty (months)</th><th className="px-2 py-2.5 font-semibold">Until</th><th className="w-10" /></tr></thead>
+                <tbody className="divide-y divide-mist-100">
+                  {job.devices.map((d) => (
+                    <tr key={d.id}>
+                      <td className="px-5 py-2"><input value={d.name} onChange={(e) => setDevice(d.id, { name: e.target.value })} className="w-full rounded-lg border border-transparent px-2 py-1.5 hover:border-mist-200 focus:border-flame-500 focus:outline-none" /></td>
+                      <td className="px-2 py-2"><input value={d.serial} onChange={(e) => setDevice(d.id, { serial: e.target.value.toUpperCase() })} placeholder="Scan or type" className="w-full rounded-lg border border-mist-200 px-2 py-1.5 font-mono text-xs" /></td>
+                      <td className="px-2 py-2"><input type="number" min={0} value={d.warrantyMonths} onChange={(e) => setDevice(d.id, { warrantyMonths: Number(e.target.value) })} className="w-full rounded-lg border border-mist-200 px-2 py-1.5 text-right tabular-nums" /></td>
+                      <td className="whitespace-nowrap px-2 py-2 text-mist-600">{formatDate(addMonths(job.completedAt ?? job.date, d.warrantyMonths))}</td>
+                      <td className="pr-3"><button type="button" onClick={() => state.updateJob(job.id, { devices: job.devices.filter((x) => x.id !== d.id) })} className="rounded-lg p-1.5 text-mist-400 hover:bg-red-50 hover:text-red-600" aria-label="Remove device"><X className="h-4 w-4" /></button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {job.devices.length === 0 && <p className="px-5 py-8 text-center text-sm text-mist-500">No devices on this job.</p>}
+            </div>
+          </Section>
+
+          <Section title="Notes">
+            <Textarea rows={3} value={job.notes} onChange={(e) => state.updateJob(job.id, { notes: e.target.value })} placeholder="Site details, materials used, anything to remember" />
+          </Section>
+        </div>
+
+        <div className="space-y-6">
+          <Section title="Customer">
+            <div className="divide-y divide-mist-100">
+              <KV label="Name">{job.customer.name}</KV>
+              <KV label="Phone"><a href={telHref(job.customer.phone)} className="hover:text-flame-600">{formatPhone(job.customer.phone)}</a></KV>
+              <KV label="Address">{[job.customer.address, job.customer.area].filter(Boolean).join(', ')}</KV>
+            </div>
+            <a href={mapsLink(`${job.customer.address ?? ''} ${job.customer.area}, Goa`)} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-flame-600 hover:underline"><MapPin className="h-4 w-4" />Open in Google Maps</a>
+            {lead && <Link to={`/admin/enquiries/${lead.id}`} className="mt-2 block text-sm font-semibold text-ink-700 hover:underline">Enquiry {lead.ref}</Link>}
+          </Section>
+
+          <Section title="Schedule">
+            <div className="grid gap-3">
+              <Field label="Date" htmlFor="jd-d"><Input id="jd-d" type="date" value={job.date} onChange={(e) => state.updateJob(job.id, { date: e.target.value })} disabled={job.status === 'completed'} /></Field>
+              <Field label="Time" htmlFor="jd-s"><Select id="jd-s" value={job.slot} onChange={(e) => state.updateJob(job.id, { slot: e.target.value })} options={s.slots.map((x) => ({ value: x, label: x }))} disabled={job.status === 'completed'} /></Field>
+              <Field label="Technician" htmlFor="jd-t"><Select id="jd-t" value={job.technician} onChange={(e) => state.updateJob(job.id, { technician: e.target.value })} options={s.team.map((t) => ({ value: t.name, label: `${t.name} (${t.role})` }))} /></Field>
+            </div>
+          </Section>
+
+          <Section title="Money">
+            <div className="divide-y divide-mist-100">
+              <KV label="Job value (incl. GST)">{formatINR(job.value)}</KV>
+              <div className="flex items-center justify-between gap-4 py-2 text-sm"><span className="text-mist-500">Materials cost</span><NumberInput className="w-32" prefix="₹" value={job.materialsCost} onChange={(v) => state.updateJob(job.id, { materialsCost: v })} aria-label="Materials cost" /></div>
+              <KV label="Gross margin"><span className={margin > 0 ? 'text-emerald-700' : 'text-red-600'}>{formatINR(margin)}</span></KV>
+            </div>
+          </Section>
+
+          {job.status === 'completed' && (
+            <Section title="After the job">
+              <div className="grid gap-2">
+                <ButtonA variant="outline" href={waLink(job.customer.phone, jobDoneCustomerText(job, s, lead?.token))} icon={<Star className="h-4 w-4" />}>Ask for a Google review</ButtonA>
+                {!hasAmc && <Button variant="soft" icon={<ShieldCheck className="h-4 w-4" />} onClick={() => setAmcOpen(true)}>Start an AMC</Button>}
+              </div>
+              {!s.googleReviewUrl && <p className="mt-2 text-xs text-mist-500">Add your Google review link in Settings so it goes into the message.</p>}
+            </Section>
+          )}
+        </div>
+      </div>
+
+      <Modal open={done} onClose={() => setDone(false)} title="Complete this job?" description="The customer gets a WhatsApp with their handover details and a review request." footer={<><Button variant="ghost" onClick={() => setDone(false)}>Not yet</Button><Button icon={<CircleCheck className="h-4 w-4" />} onClick={() => { state.completeJob(job.id); setDone(false); toast({ title: `${job.number} completed`, description: 'Handover sent to the customer. Download the certificate any time.' }); }}>Mark completed</Button></>}>
+        <p className="text-sm text-mist-600">{progress < job.checklist.length ? `${job.checklist.length - progress} checklist items are not ticked yet. Completing marks them all done.` : 'All checklist items are done.'}</p>
+      </Modal>
+      <Modal open={amcOpen} onClose={() => setAmcOpen(false)} title="Start an AMC" footer={<><Button variant="ghost" onClick={() => setAmcOpen(false)}>Cancel</Button><Button onClick={() => { const today = dayKey(); state.createAmc({ customer: { ...job.customer }, service: job.service, plan: plan.plan, start: today, end: dayKey(addMonths(today, 12)), visitsPerYear: plan.visits, visitsDone: 0, nextVisit: dayKey(addMonths(today, Math.round(12 / plan.visits))), amount: plan.amount, jobId: job.id }); setAmcOpen(false); toast({ title: 'AMC started' }); }}>Start AMC</Button></>}>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Plan" htmlFor="am-p"><Input id="am-p" value={plan.plan} onChange={(e) => setPlan({ ...plan, plan: e.target.value })} /></Field>
+          <Field label="Visits a year" htmlFor="am-v"><NumberInput id="am-v" value={plan.visits} onChange={(v) => setPlan({ ...plan, visits: Math.max(1, Math.round(v)) })} /></Field>
+          <Field label="Amount" htmlFor="am-a"><NumberInput id="am-a" prefix="₹" value={plan.amount} onChange={(v) => setPlan({ ...plan, amount: v })} /></Field>
+        </div>
+      </Modal>
+    </>
+  );
+}

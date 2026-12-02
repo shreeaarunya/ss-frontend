@@ -1,0 +1,77 @@
+import { useMemo, useState } from 'react';
+import { CalendarCheck } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { addDays, cn, dayKey } from '@/lib/utils';
+import { useDB } from '@/store/db';
+
+function slotHour(slot: string): number {
+  const m = slot.match(/(\d+)(?::(\d+))?\s*(AM|PM)/i);
+  if (!m) return 12;
+  let h = Number(m[1]) % 12;
+  if (m[3].toUpperCase() === 'PM') h += 12;
+  return h + Number(m[2] ?? 0) / 60;
+}
+
+/**
+ * The next ten open days of visit slots. Closed days, fully booked days and days whose slots
+ * have all passed are left out, so the first day shown always has a time to pick.
+ */
+export function SlotPicker({ onPick, current, busy }: { onPick: (date: string, slot: string) => void; current?: { date: string; slot: string }; busy?: boolean }) {
+  const settings = useDB((s) => s.settings);
+  const leads = useDB((s) => s.leads);
+  const jobs = useDB((s) => s.jobs);
+
+  const unavailable = useMemo(() => {
+    const capacity = Math.max(1, settings.team.filter((t) => t.role !== 'Owner').length);
+    const now = new Date();
+    const today = dayKey(now);
+    const count = (d: string, s: string) => leads.filter((l) => l.visit?.status === 'booked' && l.visit.date === d && l.visit.slot === s).length + jobs.filter((j) => j.date === d && j.slot === s && j.status !== 'completed').length;
+    return (d: string, s: string) => (d === today && slotHour(s) <= now.getHours() + 1) || count(d, s) >= capacity;
+  }, [leads, jobs, settings.team]);
+
+  const days = useMemo(() => {
+    const out: Date[] = [];
+    for (let i = 0; out.length < 10 && i < 28; i++) {
+      const d = addDays(new Date(), i);
+      if (settings.closedDays.includes(d.getDay())) continue;
+      if (!settings.slots.some((s) => !unavailable(dayKey(d), s))) continue;
+      out.push(d);
+    }
+    return out;
+  }, [settings.closedDays, settings.slots, unavailable]);
+
+  const [day, setDay] = useState(() => current?.date ?? dayKey(days[0] ?? addDays(new Date(), 1)));
+  const [slot, setSlot] = useState(current?.slot ?? '');
+
+  return (
+    <div className="space-y-4">
+      <div className="scrollbar-none -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {days.map((d) => {
+          const k = dayKey(d);
+          const active = k === day;
+          return (
+            <button key={k} type="button" onClick={() => { setDay(k); setSlot(''); }} aria-pressed={active} className={cn('flex w-[64px] shrink-0 flex-col items-center rounded-2xl border py-2 transition', active ? 'border-ink-950 bg-ink-950 text-white' : 'border-black/[0.09] hover:border-black/20')}>
+              <span className="text-[11px] font-semibold uppercase">{d.toLocaleDateString('en-IN', { weekday: 'short' })}</span>
+              <span className="text-lg font-semibold leading-tight">{d.getDate()}</span>
+              <span className={cn('text-[11px]', active ? 'text-white/60' : 'text-mist-500')}>{d.toLocaleDateString('en-IN', { month: 'short' })}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {settings.slots.map((s) => {
+          const off = unavailable(day, s);
+          return (
+            <button key={s} type="button" disabled={off} onClick={() => setSlot(s)} aria-pressed={slot === s} className={cn('rounded-2xl border px-3 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40', slot === s ? 'border-flame-500 bg-flame-500 text-white' : 'border-black/[0.09] hover:border-black/20')}>
+              {s}
+              {off && <span className="block text-[11px] font-normal">Not available</span>}
+            </button>
+          );
+        })}
+      </div>
+      <Button full disabled={!slot} loading={busy} icon={<CalendarCheck className="h-4 w-4" />} onClick={() => slot && onPick(day, slot)}>
+        {current ? 'Move my visit' : 'Book this slot'}
+      </Button>
+    </div>
+  );
+}
