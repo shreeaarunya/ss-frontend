@@ -11,6 +11,8 @@ export default defineConfig({
     chunkSizeWarningLimit: 900,
   },
   test: {
+    // Tests run on the preview's sample data, whatever .env says.
+    env: { VITE_API_URL: '' },
     environment: 'node',
   },
 } as Parameters<typeof defineConfig>[0]);
