@@ -3,10 +3,11 @@
 import type { AccentId, HomeSectionId, Promotion, SiteContent } from '@/types';
 import { addDays, iso } from '@/lib/utils';
 import { STORY } from './content';
-import { PHOTOS } from './photos';
+import { PHOTOS, TEAM_PHOTOS } from './photos';
 
 export const HOME_SECTIONS: { id: HomeSectionId; label: string; hint: string }[] = [
   { id: 'estimate', label: 'Instant price', hint: 'The quick estimate card' },
+  { id: 'builder', label: 'CCTV package builder', hint: 'Invites visitors to build their own system' },
   { id: 'services', label: 'Services', hint: 'CCTV, electrical and security tiles' },
   { id: 'story', label: 'Statement and numbers', hint: 'Big statement with your key figures' },
   { id: 'work', label: 'Recent work', hint: 'Photos of jobs you have done' },
@@ -76,9 +77,10 @@ export const DEFAULT_SITE: SiteContent = {
     ],
     statement: 'Started at 14, with ₹50. Built across Goa one job at a time.',
     statementSub: 'No office, no big investment, no shortcuts. Just careful work that people recommend to their neighbours.',
-    sections: (['services', 'estimate', 'story', 'work', 'process', 'packages', 'founder', 'reviews', 'faq', 'cta'] as HomeSectionId[]).map((id) => ({ id, visible: true })),
+    sections: (['services', 'estimate', 'builder', 'story', 'work', 'process', 'packages', 'founder', 'reviews', 'faq', 'cta'] as HomeSectionId[]).map((id) => ({ id, visible: true })),
   },
   about: {
+    photo: TEAM_PHOTOS[0],
     photoCaption: 'Sankesh Sutar, founder',
     headline: 'From ₹50 to all of Goa.',
     intro: STORY.opening,
@@ -87,7 +89,7 @@ export const DEFAULT_SITE: SiteContent = {
     quote2: STORY.quote2,
     mission: STORY.mission,
     timeline: STORY.timeline,
-    gallery: [],
+    gallery: [...TEAM_PHOTOS],
   },
   services: {
     cctv: { headline: 'See everything that matters.', text: 'HD and IP cameras placed where they count, recording sized to the days you need, and live view on your phone before we leave.', image: PHOTOS.cctvFacade },
@@ -103,6 +105,17 @@ export const DEFAULT_SITE: SiteContent = {
     blurb: 'Reliable electrical and CCTV security solutions since 2017. Quality materials, transparent pricing, professional installation and trusted service across Goa.',
   },
 };
+
+/** The saved order of the home page, plus any section added to the website after it was saved. */
+export function homeSections(saved: SiteContent['home']['sections']): SiteContent['home']['sections'] {
+  const out = [...saved];
+  DEFAULT_SITE.home.sections.forEach((d, i, all) => {
+    if (out.some((s) => s.id === d.id)) return;
+    const before = i > 0 ? out.findIndex((s) => s.id === all[i - 1].id) : -1;
+    out.splice(before + 1, 0, { ...d });
+  });
+  return out;
+}
 
 /** Two sample promotions so the feature is visible in the preview. Dates are relative to the first visit. */
 export function samplePromotions(now = new Date()): Promotion[] {

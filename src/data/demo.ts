@@ -2,14 +2,18 @@
 // service requests, invoices and alerts, dated relative to "now" so the
 // dashboard always looks current. "Reset demo data" in Settings rebuilds them.
 import type {
-  Activity, AmcContract, EstimateInput, Invoice, Job, Lead, LeadKind, LeadSource, LeadStatus, Notice, Quote, ServiceId, Settings, TestReport, Ticket, Tier,
+  Activity, AmcContract, EstimateInput, Invoice, Job, Lead, LeadKind, LeadSource, LeadStatus, Notice, Quote, Referral, ServiceId, Settings, TestReport, Ticket, Tier,
 } from '@/types';
 import { estimate, type PricingContext } from '@/lib/pricing/engine';
 import { defaultInput } from '@/lib/pricing/defaults';
+import { changeKit, defaultKit } from '@/lib/pricing/kit';
 import { addDays, addMonths, dayKey, iso, pad, token, uid } from '@/lib/utils';
-import { linesFromEstimate, totalsFor } from '@/lib/quote';
+import { linesFromEstimate, optionName, totalsFor, totalsOf } from '@/lib/quote';
 import { checklistFor, devicesFromLines } from '@/lib/jobs';
+import { referralCode, rewardFor } from '@/lib/referrals';
 import * as msg from '@/lib/messages';
+
+export { referralCode };
 
 export interface DemoData {
   leads: Lead[];
@@ -20,6 +24,7 @@ export interface DemoData {
   invoices: Invoice[];
   notices: Notice[];
   testReports: TestReport[];
+  referrals: Referral[];
   counters: Record<'lead' | 'quote' | 'job' | 'amc' | 'ticket' | 'invoice' | 'report', number>;
 }
 
@@ -46,11 +51,6 @@ interface Spec {
   note?: string;
 }
 
-export function referralCode(name: string, n: number): string {
-  const base = name.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 6) || 'FRIEND';
-  return `${base}${((n * 37 + 11) % 90) + 10}`;
-}
-
 export function buildDemo(ctx: PricingContext, s: Settings, nowMs = Date.now()): DemoData {
   const ago = (days: number, hours = 0, minutes = 0) => new Date(nowMs - ((days * 24 + hours) * 60 + minutes) * 60000);
   const at = (d: Date, h: number, m = 0) => { const x = new Date(d); x.setHours(h, m, 0, 0); return x; };
@@ -63,6 +63,8 @@ export function buildDemo(ctx: PricingContext, s: Settings, nowMs = Date.now()):
       build: (i) => { i.property = { type: 'flat', size: 'm', floors: 1, area: 'Bicholim' }; i.electrical.job = 'points'; i.electrical.finish = 'surface'; i.electrical.points = { light: 4, fan: 2, socket: 4, power: 2, ac: 1, geyser: 0 }; } },
     { key: 'nilesh', name: 'Nilesh Gaonkar', phone: '9876543212', area: 'Canacona', service: 'electrical', created: ago(0, 0, 52), source: 'website', status: 'new', kind: 'urgent', urgent: true,
       message: 'Power trip or no power: the main switch trips every few minutes since this morning.' },
+    { key: 'gauri', name: 'Gauri Sinai', phone: '9876543226', area: 'Taleigao', service: 'cctv', created: ago(0, 1, 12), source: 'website', status: 'new', kind: 'package', tier: 'better',
+      build: (i) => { i.kit = { ...changeKit(defaultKit('ip'), { cameras: 6, bullets: 4, cableRun: 25 }), adjust: { 'conn.rj45': 6 }, extras: { 'rack.4u': 1, 'ups.cctv': 1 } }; } },
     { key: 'ramesh', name: 'Ramesh Naik', phone: '9876543210', area: 'Porvorim', service: 'cctv', created: ago(0, 2, 25), source: 'google', status: 'new', tier: 'better', email: 'ramesh.naik@example.com',
       build: (i) => { i.property = { type: 'house', size: 'm', floors: 2, area: 'Porvorim' }; i.cctv = { ...i.cctv, indoor: 1, outdoor: 4, days: 30 }; } },
     { key: 'anita', name: 'Anita Fernandes', phone: '9876543213', area: 'Margao', service: 'electrical', created: ago(1, 3), source: 'instagram', status: 'contacted', tier: 'better', contactedAfterMin: 35,
@@ -160,15 +162,36 @@ export function buildDemo(ctx: PricingContext, s: Settings, nowMs = Date.now()):
     leads.push(lead);
     L[sp.key] = lead;
   });
-  L.joel.referredBy = L.pooja.referralCode;
-  L.joel.activity.unshift(act(new Date(L.joel.createdAt), `Referred by ${L.pooja.name} (code ${L.pooja.referralCode})`));
+  // ---- referrals: Pooja referred Joel (job not done yet), Shweta referred Leena (credit to use),
+  // Tanvi referred Omkar (credit already used)
+  const referrals: Referral[] = [];
+  const refer = (from: string, to: string, status: Referral['status'], earnedDaysAgo?: number, note?: string) => {
+    const r = L[from];
+    const f = L[to];
+    f.referredBy = r.referralCode;
+    f.source = 'referral';
+    f.activity.unshift(act(new Date(f.createdAt), `Referred by ${r.name} (code ${r.referralCode})`));
+    const earned = earnedDaysAgo !== undefined ? iso(ago(earnedDaysAgo)) : undefined;
+    referrals.push({
+      id: uid('rf_'), createdAt: f.createdAt, updatedAt: earned ?? f.createdAt, code: r.referralCode,
+      referrer: { leadId: r.id, name: r.name, phone: r.phone }, friend: { leadId: f.id, name: f.name, phone: f.phone, area: f.area },
+      friendDiscount: s.referral.friendOffer.value, status, earnedAt: earned,
+      reward: status === 'pending' ? 0 : rewardFor(s.referral, Math.max(f.estimate?.total ?? 0, s.referral.minJobValue)),
+      redeemedAt: status === 'redeemed' ? iso(ago(40)) : undefined, note,
+    });
+  };
+  refer('pooja', 'joel', 'pending');
+  refer('old5', 'old3', 'earned', 44);
+  refer('old12', 'old10', 'redeemed', 65, 'Taken off her AMC renewal');
 
   // ---- quotations ------------------------------------------------------------
   const quotes: Quote[] = [];
   const makeQuote = (lead: Lead, status: Quote['status'], when: Date, discount = 0): Quote => {
     const lines = lead.estimate ? linesFromEstimate(lead.estimate) : [];
-    const t = totalsFor(lines, discount);
+    const gstIncluded = lead.estimate?.gstIncluded;
+    const t = totalsFor(lines, discount, gstIncluded);
     const q: Quote = {
+      gstIncluded,
       id: uid('qt_'), number: `QT-${when.getFullYear()}-${pad(quotes.length + 1)}`, token: lead.token, leadId: lead.id, service: lead.service,
       title: lead.estimate?.summary ?? 'Quotation', customer: { name: lead.name, phone: lead.phone, email: lead.email, area: lead.area, address: lead.address },
       lines, discount, createdAt: iso(when), updatedAt: iso(when), sentAt: status === 'draft' ? undefined : iso(when),
@@ -195,8 +218,8 @@ export function buildDemo(ctx: PricingContext, s: Settings, nowMs = Date.now()):
     else if (lead.status === 'lost') makeQuote(lead, 'declined', new Date(created.getTime() + 2 * 86400000));
     else if (sp.key === 'joel') {
       const q = makeQuote(lead, 'accepted', ago(10, 4), 2000);
-      const v1 = totalsFor(q.lines, 0).total;
-      const v2 = totalsFor(q.lines, 2000).total;
+      const v1 = totalsFor(q.lines, 0, q.gstIncluded).total;
+      const v2 = totalsFor(q.lines, 2000, q.gstIncluded).total;
       q.version = 2;
       q.versions = [{ version: 1, at: iso(ago(10, 20)), total: v1 }, { version: 2, at: iso(ago(10, 4)), total: v2 }];
     }
@@ -208,7 +231,7 @@ export function buildDemo(ctx: PricingContext, s: Settings, nowMs = Date.now()):
   const makeJob = (k: string, date: Date, slot: string, technician: string, status: Job['status']) => {
     const lead = L[k];
     const q = qOf(k);
-    const t = totalsFor(q.lines, q.discount);
+    const t = totalsOf(q);
     const job: Job = {
       id: uid('jb_'), number: `JB-${pad(jobs.length + 1)}`, quoteId: q.id, leadId: lead.id, service: lead.service, title: q.title,
       customer: { ...q.customer }, date: dayKey(date), slot, technician, status,
@@ -257,14 +280,14 @@ export function buildDemo(ctx: PricingContext, s: Settings, nowMs = Date.now()):
   const invoices: Invoice[] = [];
   const addInvoice = (k: string, date: Date, dueDate: Date, payments: { at: Date; frac: number; mode: Invoice['payments'][number]['mode'] }[], jobId?: string) => {
     const q = qOf(k);
-    const total = totalsFor(q.lines, q.discount).total;
+    const total = totalsOf(q).total;
     let left = total;
     const pays = payments.map((p, i) => {
       const amount = i === payments.length - 1 && p.frac === 1 ? left : Math.round(total * p.frac);
       left -= amount;
       return { id: uid('py_'), at: iso(p.at), amount, mode: p.mode };
     });
-    invoices.push({ id: uid('iv_'), number: `INV-${date.getFullYear()}-${pad(invoices.length + 1)}`, quoteId: q.id, jobId, customer: { ...q.customer }, lines: q.lines.map((l) => ({ ...l })), discount: q.discount, date: dayKey(date), dueDate: dayKey(dueDate), payments: pays });
+    invoices.push({ id: uid('iv_'), number: `INV-${date.getFullYear()}-${pad(invoices.length + 1)}`, quoteId: q.id, jobId, gstIncluded: q.gstIncluded, customer: { ...q.customer }, lines: q.lines.map((l) => ({ ...l })), discount: q.discount, date: dayKey(date), dueDate: dayKey(dueDate), payments: pays });
   };
   addInvoice('pooja', ago(30), ago(23), [{ at: ago(35), frac: 0.5, mode: 'UPI' }, { at: ago(30), frac: 1, mode: 'Cash' }], jobPooja.id);
   addInvoice('arjun', ago(28), ago(21), [{ at: ago(28), frac: 1, mode: 'Bank transfer' }], jobArjun.id);
@@ -284,7 +307,7 @@ export function buildDemo(ctx: PricingContext, s: Settings, nowMs = Date.now()):
 
   // ---- alerts -------------------------------------------------------------------
   const notices: Notice[] = [];
-  const tierName = (l: Lead) => (l.estimate ? ctx.config.tiers[l.estimate.tier].name : undefined);
+  const tierName = (l: Lead) => (l.estimate ? optionName(l.estimate, ctx.config.tiers) : undefined);
   const push = (n: Omit<Notice, 'id' | 'status'>) => notices.push({ ...n, id: uid('nt_'), status: 'sent' });
   for (const k of ['ramesh', 'nilesh', 'vikram']) {
     const lead = L[k];
@@ -321,6 +344,7 @@ export function buildDemo(ctx: PricingContext, s: Settings, nowMs = Date.now()):
     invoices,
     notices,
     testReports,
+    referrals,
     counters: { lead: leads.length, quote: quotes.length, job: jobs.length, amc: amc.length, ticket: tickets.length, invoice: invoices.length, report: testReports.length },
   };
 }

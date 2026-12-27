@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CalendarCheck, Check, Copy, ExternalLink, FileText, Mail, MessageCircle, Paperclip, Phone, Trash, CircleX } from 'lucide-react';
-import type { LeadStatus } from '@/types';
+import type { Lead, LeadStatus } from '@/types';
 import { useDB } from '@/store/db';
 import { toast } from '@/store/ui';
 import { useTitle } from '@/lib/hooks';
-import { cn, copyText, formatDateTime, formatDay, formatINR, formatPhone, formatRange, telHref, timeAgo, waLink } from '@/lib/utils';
+import { cn, copyText, formatDateTime, formatDay, formatINR, formatPhone, plural, telHref, timeAgo, waLink } from '@/lib/utils';
+import { statsFor } from '@/lib/referrals';
 import { customerLink, followUpText } from '@/lib/messages';
 import { SIZE_LABELS, SERVICE_NAMES, PROPERTY_TYPES, ELECTRICAL_JOBS, SECURITY_SYSTEMS } from '@/lib/pricing/defaults';
+import { kitFacts } from '@/lib/pricing/kit';
+import { estimatePrice, optionName } from '@/lib/quote';
 import { SOURCE_LABELS } from '@/lib/insights';
 import { Button, ButtonA } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Feedback';
@@ -18,6 +21,39 @@ import { WhatsAppIcon } from '@/components/brand/Brand';
 import { KV, LEAD_STATUS, PageHeader, Section } from '../ui';
 
 const LOST_REASONS = ['Price too high', 'Chose another installer', 'Postponed the work', 'No response', 'Outside our area'];
+
+/** Who referred this customer (or a box to link them by hand), and the friends they referred. */
+function ReferralRows({ lead }: { lead: Lead }) {
+  const referrals = useDB((s) => s.referrals);
+  const link = useDB((s) => s.linkReferral);
+  const program = useDB((s) => s.settings.referral);
+  const [code, setCode] = useState('');
+  const mine = referrals.find((r) => r.friend.leadId === lead.id && r.status !== 'cancelled');
+  const st = statsFor(referrals, lead.phone, program);
+  return (
+    <>
+      <KV label="Referred by">
+        {mine ? (
+          <Link to="/admin/referrals" className="hover:text-flame-600">{mine.referrer.name} <span className="font-mono text-mist-500">({mine.code})</span></Link>
+        ) : (
+          <form className="flex gap-2" onSubmit={(e) => {
+            e.preventDefault();
+            const err = link(lead.id, code);
+            if (err) toast({ tone: 'warning', title: err });
+            else { toast({ title: 'Referral linked', description: 'The customer who referred gets their credit when this job is done.' }); setCode(''); }
+          }}>
+            <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Friend’s code" className="h-9 min-w-0" aria-label="Referral code" />
+            <Button size="sm" variant="outline" type="submit" disabled={!code.trim()}>Link</Button>
+          </form>
+        )}
+      </KV>
+      <KV label="Their referral code">
+        <span className="font-mono">{lead.referralCode}</span>
+        {st.friends > 0 && <span className="ml-2 text-mist-500">· {plural(st.friends, 'friend')} referred{st.available > 0 ? `, ${formatINR(st.available)} credit to use` : ''}</span>}
+      </KV>
+    </>
+  );
+}
 
 export default function EnquiryDetail() {
   const { id } = useParams();
@@ -48,7 +84,12 @@ export default function EnquiryDetail() {
   const statuses: LeadStatus[] = ['new', 'contacted', 'visit', 'quoted', 'won', 'lost'];
 
   const requirement: [string, string][] = [];
-  if (i) {
+  if (i?.kit) {
+    requirement.push(...kitFacts(i.kit));
+    const changed = Object.entries(i.kit.adjust).filter(([, v]) => v !== 0).map(([key, v]) => `${state.priceItems.find((p) => p.key === key)?.name ?? key} ${v > 0 ? '+' : ''}${v}`);
+    if (changed.length) requirement.push(['Changed by the customer', changed.join(', ')]);
+    if (i.coupon) requirement.push(['Offer code', i.coupon]);
+  } else if (i) {
     requirement.push(['Property', `${PROPERTY_TYPES.find((p) => p.id === i.property.type)?.label}, ${SIZE_LABELS[i.property.type][i.property.size]}${i.property.floors > 1 ? `, ${i.property.floors} floors` : ''}`]);
     if (i.service === 'cctv') requirement.push(['Cameras', `${i.cctv.indoor} indoor, ${i.cctv.outdoor} outdoor`], ['Recording', `${i.cctv.days} days`], ['Wiring', i.cctv.wiring === 'casing' ? 'PVC casing' : i.cctv.wiring === 'concealed' ? 'Concealed' : 'Existing pipes'], ['Extras', [i.cctv.mobile && 'phone view', i.cctv.night === 'colour' && 'colour night vision', i.cctv.audio && 'audio', i.cctv.ups && 'UPS', i.cctv.monitor && 'monitor'].filter(Boolean).join(', ') || 'None']);
     if (i.service === 'electrical') {
@@ -113,7 +154,7 @@ export default function EnquiryDetail() {
           )}
 
           {e && (
-            <Section title={e.summary} description={`Website estimate · ${state.estimator.tiers[e.tier].name} option`} actions={<span className="text-2xl font-semibold tracking-[-0.035em]">{formatRange(e.low, e.high)}</span>}>
+            <Section title={e.summary} description={`${e.custom ? 'CCTV package' : 'Website estimate'} · ${optionName(e, state.estimator.tiers)}`} actions={<span className="text-2xl font-semibold tracking-[-0.035em]">{estimatePrice(e)}</span>}>
               {requirement.length > 0 && (
                 <dl className="mb-5 grid gap-x-8 gap-y-1 rounded-xl bg-mist-50 p-4 sm:grid-cols-2">
                   {requirement.map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-1 text-sm"><dt className="text-mist-500">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}
@@ -132,7 +173,7 @@ export default function EnquiryDetail() {
               <div className="mt-4 flex flex-wrap justify-end gap-x-6 gap-y-1 text-sm">
                 <span className="text-mist-500">Subtotal <span className="font-semibold text-ink-900">{formatINR(e.subtotal)}</span></span>
                 {e.discount > 0 && <span className="text-mist-500">Discount <span className="font-semibold text-emerald-700">-{formatINR(e.discount)}</span></span>}
-                <span className="text-mist-500">GST <span className="font-semibold text-ink-900">{formatINR(e.gst)}</span></span>
+                <span className="text-mist-500">{e.gstIncluded ? 'GST (included)' : 'GST'} <span className="font-semibold text-ink-900">{formatINR(e.gst)}</span></span>
                 <span className="text-mist-500">Total <span className="font-semibold text-ink-900">{formatINR(e.total)}</span></span>
               </div>
             </Section>
@@ -174,8 +215,7 @@ export default function EnquiryDetail() {
               <KV label="Area">{lead.area}</KV>
               {lead.address && <KV label="Address">{lead.address}</KV>}
               <KV label="Source">{SOURCE_LABELS[lead.source]}</KV>
-              {lead.referredBy && <KV label="Referred by code">{lead.referredBy}</KV>}
-              <KV label="Their referral code"><span className="font-mono">{lead.referralCode}</span></KV>
+              <ReferralRows lead={lead} />
               <KV label="First reply">{lead.contactedAt ? timeAgo(lead.contactedAt) : <Badge tone="red">Not contacted yet</Badge>}</KV>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">

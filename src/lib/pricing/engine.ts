@@ -3,6 +3,7 @@
 // run on the server later, so the online price and the final quote agree.
 import type { Area, Coupon, EstimateInput, EstimateLine, EstimateResult, EstimatorConfig, LineCategory, PriceItem, Tier } from '@/types';
 import { APPLIANCES, SIZE_LABELS } from './defaults';
+import { channelsFor, kitHighlights, kitRows, kitTitle, packsFor } from './kit';
 import { round2, roundTo, sum } from '@/lib/utils';
 
 export interface PricingContext {
@@ -56,19 +57,14 @@ interface Part {
   notes: string[];
 }
 
-export function channelsFor(cameras: number): number {
-  if (cameras <= 4) return 4;
-  if (cameras <= 8) return 8;
-  if (cameras <= 16) return 16;
-  return 32;
-}
+export { channelsFor };
 
 export function storageNeededTB(cameras: number, mbps: number, days: number): number {
   return (cameras * mbps * 3600 * 24 * days) / 8 / 1e6;
 }
 
 export function pickDisks(needTB: number): { size: number; count: number } {
-  const sizes = [1, 2, 4, 6, 8];
+  const sizes = [2, 4, 6, 8]; // his 1 TB and 2 TB disks cost the same, so start at 2 TB
   if (needTB <= 8) return { size: sizes.find((s) => s >= needTB) ?? 8, count: 1 };
   return { size: 8, count: Math.ceil(needTB / 8) };
 }
@@ -103,23 +99,24 @@ function priceCctv(input: EstimateInput, ctx: PricingContext, tier: Tier, L: Lin
   if (c.wiring === 'casing') L.add('casing', run, 'cabling', 'Neat surface finish');
   if (c.wiring === 'concealed') L.add('conduit', run, 'cabling', 'Inside the wall');
 
+  if (ip) for (const p of packsFor(cams, [4, 8, 16, 24])) L.add(`poe.${p.size}`, p.count, 'equipment', 'Power and video on one cable per camera');
   if (!ip) {
-    L.add(`smps.${Math.min(ch, 16)}`, 1, 'accessories');
+    for (const p of packsFor(cams, [4, 8, 16])) L.add(`smps.${p.size}`, p.count, 'accessories');
     L.add('conn.bnc', cams * 2, 'accessories');
     L.add('conn.dc', cams, 'accessories');
   } else {
     L.add('conn.rj45', cams * 2, 'accessories');
   }
-  L.add('jbox', c.outdoor, 'accessories');
-  L.add('misc.sundries', cams, 'accessories', 'One set per camera');
+  L.add('jbox', c.indoor, 'accessories');
+  L.add('jbox.wp', c.outdoor, 'accessories');
+  L.add('spike', 1, 'accessories', 'Surge protection for the recorder');
   const power = c.powerPoints ?? 0;
   L.add('cctv.power', power, 'accessories', 'New sockets near the recorder or cameras');
 
-  if (c.night === 'colour' && tier !== 'best') L.add('addon.colour', cams, 'equipment', 'See colour at night');
   if (c.audio && tier === 'good') L.add('addon.audio', Math.max(1, c.outdoor), 'equipment');
   if (c.monitor) L.add('monitor', 1, 'equipment');
   if (c.ups) L.add('ups.cctv', 1, 'equipment', 'Keeps recording during power cuts');
-  if (c.rack) L.add('rack.dvr', 1, 'equipment', 'Keeps the recorder safe from tampering');
+  if (c.rack) L.add('rack.2u', 1, 'equipment', 'Keeps the recorder safe from tampering');
 
   L.add('lab.camera', cams, 'labour');
   L.add('lab.cable', cable, 'labour');
@@ -127,8 +124,6 @@ function priceCctv(input: EstimateInput, ctx: PricingContext, tier: Tier, L: Lin
   if (c.height) L.add('lab.height', cams, 'labour', 'Cameras above about 12 ft');
   L.add('lab.power', power, 'labour');
   L.add('lab.setup', 1, 'labour');
-  if (c.mobile) L.add('lab.app', 1, 'labour');
-  L.add('lab.handover', 1, 'labour');
 
   const diskLabel = disk.count > 1 ? `${disk.count} × ${disk.size} TB` : `${disk.size} TB`;
   return {
@@ -142,6 +137,17 @@ function priceCctv(input: EstimateInput, ctx: PricingContext, tier: Tier, L: Lin
       'Cable, fittings, installation, setup and testing included',
     ],
     notes: [],
+  };
+}
+
+/** A system the customer put together in the package builder. */
+function priceKit(input: EstimateInput, ctx: PricingContext, L: Lines): Part {
+  const kit = input.kit!;
+  for (const r of kitRows(kit, ctx.config.kit)) L.add(r.key, r.qty, r.category, r.detail);
+  return {
+    summary: kitTitle(kit),
+    highlights: [...kitHighlights(kit), 'Installation, setup and testing included'],
+    notes: ['The cable length is an estimate. The final bill follows the material actually used, measured on site.', 'Internet or SIM router, civil work and painting are not included unless listed.'],
   };
 }
 
@@ -298,6 +304,7 @@ export function couponDiscount(code: string | undefined, subtotal: number, coupo
 export function estimate(input: EstimateInput, ctx: PricingContext, tier: Tier = input.tier): EstimateResult {
   const L = new Lines(ctx, tier);
   const part =
+    input.service === 'cctv' && input.kit ? priceKit(input, ctx, L) :
     input.service === 'cctv' ? priceCctv(input, ctx, tier, L) : input.service === 'electrical' ? priceElectrical(input, ctx, tier, L) : priceSecurity(input, ctx, tier, L);
 
   if (L.list.length > 0) {
@@ -311,8 +318,11 @@ export function estimate(input: EstimateInput, ctx: PricingContext, tier: Tier =
   const subtotal = round2(sum(L.list.map((l) => l.amount)));
   const disc = couponDiscount(input.coupon, subtotal, ctx.coupons);
   const ratio = subtotal > 0 ? (subtotal - disc.amount) / subtotal : 1;
-  const gst = round2(sum(L.list.map((l) => (l.amount * l.gst) / 100)) * ratio);
-  const taxable = round2(subtotal - disc.amount);
+  // With GST-inclusive rates the tax is the part inside each amount; otherwise it goes on top.
+  const included = !!ctx.config.pricesIncludeGst;
+  const gst = round2(sum(L.list.map((l) => (included ? (l.amount * l.gst) / (100 + l.gst) : (l.amount * l.gst) / 100))) * ratio);
+  const net = round2(subtotal - disc.amount);
+  const taxable = included ? round2(net - gst) : net;
   const total = Math.round(taxable + gst);
   const r = ctx.config.rangePercent / 100;
   const sizeLabel = SIZE_LABELS[input.property.type][input.property.size];
@@ -331,7 +341,9 @@ export function estimate(input: EstimateInput, ctx: PricingContext, tier: Tier =
     high: total > 0 ? roundTo(total * (1 + r), 100) : 0,
     summary: part.summary,
     highlights: part.highlights,
-    notes: [...part.notes, ...(total > 0 ? [`Sized for ${sizeLabel.toLowerCase()} in ${input.property.area}. The final price is confirmed after a site visit.`] : [])],
+    ...(included ? { gstIncluded: true } : {}),
+    ...(input.service === 'cctv' && input.kit ? { custom: true } : {}),
+    notes: [...part.notes, ...(total > 0 && !input.kit ? [`Sized for ${sizeLabel.toLowerCase()} in ${input.property.area}. The final price is confirmed after a site visit.`] : [])],
   };
 }
 

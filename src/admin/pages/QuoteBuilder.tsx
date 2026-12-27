@@ -5,17 +5,19 @@ import type { Quote, QuoteLine } from '@/types';
 import { useDB } from '@/store/db';
 import { toast } from '@/store/ui';
 import { useTitle } from '@/lib/hooks';
-import { addDays, amountInWords, cn, copyText, dayKey, formatDate, formatDateTime, formatINR, formatINR2, normalizePhone, uid, waLink } from '@/lib/utils';
-import { lineAmount, totalsFor } from '@/lib/quote';
+import { addDays, amountInWords, cn, copyText, dayKey, formatDate, formatDateTime, formatINR, formatINR2, normalizePhone, plural, sum, uid, waLink } from '@/lib/utils';
+import { lineAmount, totalsOf } from '@/lib/quote';
+import { availableCredits } from '@/lib/referrals';
 import { customerLink, quoteCustomerText } from '@/lib/messages';
 import { downloadDocPdf } from '@/lib/pdf';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Feedback';
-import { Field, Input, Select, Textarea } from '@/components/ui/Field';
+import { Field, Input, Select, Switch, Textarea } from '@/components/ui/Field';
 import { Modal } from '@/components/ui/Overlay';
 import { AreaPicker } from '@/components/ui/AreaPicker';
 import { WhatsAppIcon } from '@/components/brand/Brand';
 import { NumberInput, PageHeader, QUOTE_STATUS, Section, StatusBadge } from '../ui';
+import { sendsWhatsApp } from '@/store/sync';
 
 export function ScheduleJobModal({ quote, open, onClose }: { quote: Quote; open: boolean; onClose: () => void }) {
   const settings = useDB((s) => s.settings);
@@ -93,7 +95,7 @@ export default function QuoteBuilder() {
   }
 
   const s = state.settings;
-  const t = totalsFor(draft.lines, draft.discount);
+  const t = totalsOf(draft);
   const dirty = JSON.stringify({ ...draft, updatedAt: '' }) !== JSON.stringify({ ...saved, updatedAt: '' });
   const set = (patch: Partial<Quote>) => setDraft({ ...draft, ...patch });
   const setLine = (lid: string, patch: Partial<QuoteLine>) => set({ lines: draft.lines.map((l) => (l.id === lid ? { ...l, ...patch } : l)) });
@@ -104,17 +106,34 @@ export default function QuoteBuilder() {
 
   const save = () => {
     state.saveQuote(draft);
-    toast({ title: 'Saved', description: saved.status === 'sent' && t.total !== totalsFor(saved.lines, saved.discount).total ? 'A new version was created because the total changed.' : undefined });
+    toast({ title: 'Saved', description: saved.status === 'sent' && t.total !== totalsOf(saved).total ? 'A new version was created because the total changed.' : undefined });
   };
   const send = () => {
     if (!phoneOk) return toast({ tone: 'warning', title: 'Add the customer’s mobile number first' });
     if (!draft.lines.length) return toast({ tone: 'warning', title: 'Add at least one item' });
     state.saveQuote(draft);
     const q = state.sendQuote(draft.id);
-    if (q) window.open(waLink(q.customer.phone, quoteCustomerText(q, s)), '_blank', 'noopener');
-    toast({ title: `${draft.number} sent`, description: 'WhatsApp opened with the message and the customer’s link.' });
+    const auto = sendsWhatsApp();
+    if (q && !auto) window.open(waLink(q.customer.phone, quoteCustomerText(q, s)), '_blank', 'noopener');
+    toast({ title: `${draft.number} sent`, description: auto ? 'The message with the customer’s link went out on WhatsApp.' : 'WhatsApp opened with the message and the customer’s link.' });
   };
-  const pdf = () => downloadDocPdf({ kind: 'Quotation', number: draft.number, date: draft.sentAt ?? draft.createdAt, validTill: addDays(draft.sentAt ?? draft.createdAt, draft.validDays).toISOString(), title: draft.title, customer: draft.customer, lines: draft.lines, discount: draft.discount, notes: draft.notes ? [draft.notes] : [], payAmount: Math.round((t.total * s.advancePercent) / 100), settings: s });
+  // Referral credit: the customer's unused rewards for friends they brought.
+  const credits = draft.referralCredit ? [] : availableCredits(state.referrals, draft.customer.phone, s.referral);
+  const creditTotal = sum(credits.map((r) => r.reward));
+  const canCredit = draft.status !== 'accepted' && draft.status !== 'declined';
+  const changeCredit = (apply: boolean) => {
+    state.saveQuote(draft);
+    if (apply) {
+      const amount = state.applyReferralCredit(draft.id);
+      toast({ title: `${formatINR(amount)} referral credit applied`, description: 'It is included in the discount.' });
+    } else {
+      state.removeReferralCredit(draft.id);
+      toast({ title: 'Referral credit removed', description: 'The customer can use it on another job.' });
+    }
+    const latest = useDB.getState().quotes.find((x) => x.id === draft.id);
+    if (latest) setDraft(latest);
+  };
+  const pdf = () => downloadDocPdf({ kind: 'Quotation', number: draft.number, date: draft.sentAt ?? draft.createdAt, validTill: addDays(draft.sentAt ?? draft.createdAt, draft.validDays).toISOString(), title: draft.title, customer: draft.customer, lines: draft.lines, discount: draft.discount, gstIncluded: draft.gstIncluded, notes: draft.notes ? [draft.notes] : [], payAmount: Math.round((t.total * s.advancePercent) / 100), settings: s });
 
   return (
     <>
@@ -198,13 +217,30 @@ export default function QuoteBuilder() {
         </div>
 
         <div className="space-y-6 xl:sticky xl:top-24 xl:self-start">
+          {(draft.referralCredit || (creditTotal > 0 && canCredit)) && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm">
+              {draft.referralCredit ? (
+                <>
+                  <p className="font-semibold text-emerald-800">{formatINR(draft.referralCredit.amount)} referral credit is in the discount</p>
+                  <p className="mt-1 text-emerald-700">For {plural(draft.referralCredit.ids.length, 'friend')} this customer referred. Taken off automatically.</p>
+                  {canCredit && <button type="button" onClick={() => changeCredit(false)} className="mt-2 font-medium text-emerald-800 underline underline-offset-2">Remove it</button>}
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold text-emerald-800">{formatINR(creditTotal)} referral credit to use</p>
+                  <p className="mt-1 text-emerald-700">This customer referred {plural(credits.length, 'friend')} whose work is done.</p>
+                  <Button size="sm" className="mt-3" onClick={() => changeCredit(true)}>Take it off this quotation</Button>
+                </>
+              )}
+            </div>
+          )}
           <Section title="Totals">
             <div className="space-y-2 text-sm">
               <div className="flex justify-between"><span className="text-mist-500">Subtotal</span><span className="tabular-nums">{formatINR(t.subtotal)}</span></div>
               <div className="flex items-center justify-between gap-3"><span className="text-mist-500">Discount</span><NumberInput className="w-32" prefix="₹" value={draft.discount} onChange={(v) => set({ discount: Math.max(0, v) })} aria-label="Discount" /></div>
               <div className="flex justify-between"><span className="text-mist-500">Taxable value</span><span className="tabular-nums">{formatINR(t.taxable)}</span></div>
-              <div className="flex justify-between"><span className="text-mist-500">CGST</span><span className="tabular-nums">{formatINR2(t.cgst)}</span></div>
-              <div className="flex justify-between"><span className="text-mist-500">SGST</span><span className="tabular-nums">{formatINR2(t.sgst)}</span></div>
+              <div className="flex justify-between"><span className="text-mist-500">CGST{draft.gstIncluded ? ' (included)' : ''}</span><span className="tabular-nums">{formatINR2(t.cgst)}</span></div>
+              <div className="flex justify-between"><span className="text-mist-500">SGST{draft.gstIncluded ? ' (included)' : ''}</span><span className="tabular-nums">{formatINR2(t.sgst)}</span></div>
               {t.roundOff !== 0 && <div className="flex justify-between"><span className="text-mist-500">Round off</span><span className="tabular-nums">{t.roundOff > 0 ? '+' : '-'}{formatINR2(Math.abs(t.roundOff))}</span></div>}
             </div>
             <div className="mt-4 rounded-xl bg-ink-950 p-4 text-white">
@@ -216,6 +252,7 @@ export default function QuoteBuilder() {
               <div className="rounded-xl bg-mist-50 p-3"><p className="text-xs text-mist-500">Advance ({s.advancePercent}%)</p><p className="font-semibold tabular-nums">{formatINR(Math.round((t.total * s.advancePercent) / 100))}</p></div>
               <div className={cn('rounded-xl p-3', margin < 15 ? 'bg-red-50' : 'bg-emerald-50')}><p className="text-xs text-mist-500">Your margin</p><p className={cn('font-semibold tabular-nums', margin < 15 ? 'text-red-700' : 'text-emerald-800')}>{formatINR(t.margin)} · {margin}%</p></div>
             </div>
+            <Switch className="mt-4" checked={!!draft.gstIncluded} onChange={(v) => set({ gstIncluded: v || undefined })} label="Rates include GST" description={draft.gstIncluded ? 'The tax is part of the rates above.' : 'The tax is added on top of the rates.'} />
             <Field className="mt-4" label="Valid for (days)" htmlFor="q-vd"><NumberInput id="q-vd" value={draft.validDays} onChange={(v) => set({ validDays: Math.max(1, Math.round(v)) })} /></Field>
             {dirty && <Button className="mt-4" full icon={<Save className="h-4 w-4" />} onClick={save}>Save changes</Button>}
           </Section>

@@ -5,7 +5,7 @@ import type { QuoteStatus } from '@/types';
 import { useDB } from '@/store/db';
 import { useTitle } from '@/lib/hooks';
 import { addDays, formatDate, formatINR, formatPhone } from '@/lib/utils';
-import { totalsFor } from '@/lib/quote';
+import { totalsOf } from '@/lib/quote';
 import { Tabs } from '@/components/ui/Controls';
 import { Button } from '@/components/ui/Button';
 import { DataTable, PageHeader, QUOTE_STATUS, SearchInput, StatusBadge } from '../ui';
@@ -42,7 +42,7 @@ export default function Quotes() {
           { key: 'n', header: 'Quotation', cell: (x) => <div><p className="font-semibold text-ink-900">{x.number}</p><p className="text-xs text-mist-500">Version {x.version}</p></div> },
           { key: 'c', header: 'Customer', cell: (x) => <div><p className="font-medium">{x.customer.name || '—'}</p><p className="text-xs text-mist-500">{x.customer.phone ? formatPhone(x.customer.phone) : 'No phone yet'}</p></div> },
           { key: 't', header: 'Work', cell: (x) => <span className="block max-w-[240px] truncate text-ink-800">{x.title}</span> },
-          { key: 'v', header: 'Total', align: 'right', cell: (x) => <span className="font-semibold tabular-nums">{formatINR(totalsFor(x.lines, x.discount).total)}</span> },
+          { key: 'v', header: 'Total', align: 'right', cell: (x) => <span className="font-semibold tabular-nums">{formatINR(totalsOf(x).total)}</span> },
           { key: 's', header: 'Status', cell: (x) => <StatusBadge map={QUOTE_STATUS} value={x.status} /> },
           { key: 'd', header: 'Sent', cell: (x) => <span className="whitespace-nowrap text-mist-500">{x.sentAt ? formatDate(x.sentAt) : '—'}</span> },
           { key: 'vt', header: 'Valid till', cell: (x) => <span className="whitespace-nowrap text-mist-500">{x.sentAt ? formatDate(addDays(x.sentAt, x.validDays)) : '—'}</span> },

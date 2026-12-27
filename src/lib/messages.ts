@@ -1,10 +1,10 @@
 // Message templates for WhatsApp, email and phone alerts.
 // In this preview they are logged in Admin → Alerts; the backend will send them
 // through the WhatsApp Cloud API and email using exactly these texts.
-import type { AmcContract, Invoice, Job, Lead, Quote, Settings, Ticket, Visit } from '@/types';
+import type { AmcContract, EstimateResult, Invoice, Job, Lead, Quote, Settings, Ticket, Visit } from '@/types';
 import { SERVICE_NAMES, SERVICE_SHORT } from './pricing/defaults';
-import { formatDate, formatDay, formatINR, formatPhone, formatRange } from './utils';
-import { invoiceDue, totalsFor } from './quote';
+import { formatDate, formatDay, formatINR, formatNumber, formatPhone } from './utils';
+import { estimatePrice, invoiceDue, totalsOf } from './quote';
 
 export function siteUrl(s: Settings): string {
   const fallback = typeof window !== 'undefined' ? window.location.origin : 'https://sutarsolutions.in';
@@ -22,7 +22,7 @@ export function ownerEnquiryText(lead: Lead, s: Settings, tierName?: string): st
   return [
     head,
     `${SERVICE_SHORT[lead.service]}${lead.estimate ? ` · ${lead.estimate.summary}` : ''} · ${lead.area}`,
-    lead.estimate ? `Estimate: ${formatRange(lead.estimate.low, lead.estimate.high)}${tierName ? ` (${tierName})` : ''}` : null,
+    lead.estimate ? `Estimate: ${estimatePrice(lead.estimate)}${tierName ? ` (${tierName})` : ''}` : null,
     lead.company ? `Organisation: ${lead.company}` : null,
     `Customer: ${lead.name} · ${formatPhone(lead.phone)}`,
     lead.message ? `Message: ${lead.message}` : null,
@@ -38,7 +38,7 @@ export function ownerEnquiryEmail(lead: Lead, s: Settings, tierName?: string): {
       '',
       `Service: ${SERVICE_NAMES[lead.service]}`,
       lead.estimate ? `Requirement: ${lead.estimate.summary}` : null,
-      lead.estimate ? `Estimate: ${formatRange(lead.estimate.low, lead.estimate.high)}${tierName ? ` (${tierName})` : ''}, itemised PDF attached` : null,
+      lead.estimate ? `Estimate: ${estimatePrice(lead.estimate)}${tierName ? ` (${tierName})` : ''}, itemised PDF attached` : null,
       `Area: ${lead.area}`,
       lead.message ? `Message: ${lead.message}` : null,
       '',
@@ -53,11 +53,28 @@ export function customerEnquiryText(lead: Lead, s: Settings): string {
   }
   return [
     `Hi ${first(lead.name)}, thank you for contacting ${s.businessName}.`,
-    lead.estimate ? `Your estimate ${lead.ref} for ${lead.estimate.summary.toLowerCase()}: ${formatRange(lead.estimate.low, lead.estimate.high)}.` : `Your reference number is ${lead.ref}.`,
+    lead.estimate ? `Your estimate ${lead.ref} for ${lead.estimate.custom ? lead.estimate.summary : lead.estimate.summary.toLowerCase()}: ${estimatePrice(lead.estimate)}.` : `Your reference number is ${lead.ref}.`,
     `View it, download the PDF or book a site visit: ${customerLink(s, lead.token)}`,
     `We will call you between ${s.hours}.`,
     `– ${s.ownerName}, ${s.businessName}`,
   ].join('\n');
+}
+
+/** The whole package as a WhatsApp message, for customers who would rather chat than fill in a form. */
+export function packageEnquiryText(e: EstimateResult, groups: { label: string; rows: { name: string; qty: number; unit: string; rate?: number; amount: number }[] }[], area: string, s: Settings): string {
+  return [
+    `Hi ${s.businessName}, I built this CCTV package on your website and would like a quotation.`,
+    '',
+    `*${e.summary}*`,
+    area ? `Area: ${area}` : null,
+    ...groups.flatMap((g) => {
+      const rows = g.rows.filter((r) => r.qty > 0);
+      return rows.length ? ['', `*${g.label}*`, ...rows.map((r) => `• ${r.name}: ${formatNumber(r.qty)} ${r.unit}, ${r.rate === undefined ? 'price on request' : formatINR(r.amount)}`)] : [];
+    }),
+    '',
+    e.discount > 0 ? `Offer: -${formatINR(e.discount)}` : null,
+    `*Total: ${formatINR(e.total)}* including GST`,
+  ].filter((x) => x !== null).join('\n');
 }
 
 export function visitOwnerText(lead: Lead, v: Visit, s: Settings): string {
@@ -69,12 +86,12 @@ export function visitCustomerText(lead: Lead, v: Visit, s: Settings): string {
 }
 
 export function quoteCustomerText(q: Quote, s: Settings): string {
-  const t = totalsFor(q.lines, q.discount);
+  const t = totalsOf(q);
   return `Hi ${first(q.customer.name)}, here is your quotation ${q.number} from ${s.businessName}: ${formatINR(t.total)} including GST, valid for ${q.validDays} days.\nView, download or accept it here: ${customerLink(s, q.token)}\n– ${s.ownerName}`;
 }
 
 export function quoteAcceptedOwnerText(q: Quote): string {
-  const t = totalsFor(q.lines, q.discount);
+  const t = totalsOf(q);
   return `Quotation accepted: ${q.number}\n${q.customer.name} · ${formatPhone(q.customer.phone)}\nValue: ${formatINR(t.total)}\nNext: confirm the advance and schedule the job.`;
 }
 

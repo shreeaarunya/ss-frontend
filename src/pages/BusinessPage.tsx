@@ -4,6 +4,7 @@ import type { Lead, ServiceId } from '@/types';
 import { useDB } from '@/store/db';
 import { useTitle } from '@/lib/hooks';
 import { getSource } from '@/lib/source';
+import { attempt, submitEnquiry } from '@/lib/actions';
 import { normalizePhone } from '@/lib/utils';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { AreaPicker } from '@/components/ui/AreaPicker';
@@ -26,7 +27,6 @@ const ORGS = ['School or college', 'Office or clinic', 'Hotel or resort', 'Housi
 export default function BusinessPage() {
   useTitle('Business enquiries');
   const areas = useDB((s) => s.areas);
-  const submit = useDB((s) => s.submitEnquiry);
   const [f, setF] = useState({ org: ORGS[0], company: '', name: '', phone: '', email: '', area: '', details: '' });
   const [needs, setNeeds] = useState<string[]>(['cctv']);
   const [files, setFiles] = useState<string[]>([]);
@@ -44,10 +44,10 @@ export default function BusinessPage() {
     if (Object.keys(e).length) return;
     const service = NEEDS.find((n) => n.id === needs[0])?.service ?? 'cctv';
     const needText = NEEDS.filter((n) => needs.includes(n.id)).map((n) => n.label).join(', ');
-    setDone(submit({
+    attempt(submitEnquiry({
       kind: 'business', service, area: f.area, company: f.company, attachments: files, source: getSource(),
       contact: { name: f.name, phone: normalizePhone(f.phone)!, email: f.email, message: `${f.org}. Needs: ${needText}.${f.details ? ` ${f.details}` : ''}` },
-    }));
+    }), setDone);
   };
 
   return (

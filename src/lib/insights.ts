@@ -2,7 +2,7 @@
 import type { DBData } from '@/store/db';
 import type { Lead, LeadSource, ServiceId } from '@/types';
 import { addDays, dayKey, formatDate, hoursSince, sum } from './utils';
-import { invoiceDue, invoiceStatus, totalsFor } from './quote';
+import { invoiceDue, invoiceStatus, totalsOf } from './quote';
 import type { SummaryNumbers } from './messages';
 
 const OPEN: Lead['status'][] = ['new', 'contacted', 'visit', 'quoted'];
@@ -101,7 +101,7 @@ export function estimateValue(l: Lead): number {
 
 export function leadValue(s: DBData, l: Lead): number {
   const q = l.quoteId ? s.quotes.find((x) => x.id === l.quoteId) : undefined;
-  if (q && q.lines.length) return totalsFor(q.lines, q.discount).total;
+  if (q && q.lines.length) return totalsOf(q).total;
   return estimateValue(l);
 }
 
@@ -114,13 +114,13 @@ export function acceptedQuotes(s: DBData) {
 }
 
 export function wonInMonth(s: DBData, now = new Date()): number {
-  return sum(acceptedQuotes(s).filter((q) => { const d = new Date(q.acceptedAt!); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).map((q) => totalsFor(q.lines, q.discount).total));
+  return sum(acceptedQuotes(s).filter((q) => { const d = new Date(q.acceptedAt!); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).map((q) => totalsOf(q).total));
 }
 
 /** Accepted quotation value over the last `days` days, including GST. */
 export function wonInDays(s: DBData, days = 30, now = new Date()): number {
   const from = now.getTime() - days * 86400000;
-  return sum(acceptedQuotes(s).filter((q) => new Date(q.acceptedAt!).getTime() >= from).map((q) => totalsFor(q.lines, q.discount).total));
+  return sum(acceptedQuotes(s).filter((q) => new Date(q.acceptedAt!).getTime() >= from).map((q) => totalsOf(q).total));
 }
 
 export function conversionRate(s: DBData, days = 90, now = new Date()): number {
@@ -212,7 +212,7 @@ export function revenueByMonth(s: DBData, months = 6, now = new Date()) {
   for (const q of acceptedQuotes(s)) {
     const d = new Date(q.acceptedAt!);
     const b = out.find((x) => x.key === `${d.getFullYear()}-${d.getMonth()}`);
-    if (b) b.total += totalsFor(q.lines, q.discount).total;
+    if (b) b.total += totalsOf(q).total;
   }
   return out;
 }
@@ -238,7 +238,7 @@ export function customers(s: DBData): CustomerRow[] {
     return row;
   };
   for (const l of s.leads) touch(l.phone, l.company ? `${l.name} (${l.company})` : l.name, l.area, l.updatedAt, l.service).enquiries++;
-  for (const q of acceptedQuotes(s)) touch(q.customer.phone, q.customer.name, q.customer.area, q.acceptedAt!, q.service).business += totalsFor(q.lines, q.discount).total;
+  for (const q of acceptedQuotes(s)) touch(q.customer.phone, q.customer.name, q.customer.area, q.acceptedAt!, q.service).business += totalsOf(q).total;
   for (const a of s.amc) touch(a.customer.phone, a.customer.name, a.customer.area, a.start, a.service).hasAmc = true;
   for (const t of s.tickets) touch(t.customer.phone, t.customer.name, t.customer.area, t.createdAt, t.service);
   return [...m.values()].sort((a, b) => b.lastActivity.localeCompare(a.lastActivity));

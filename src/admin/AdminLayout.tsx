@@ -3,13 +3,73 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Bell, Boxes, CalendarCheck, ChartColumn, ClipboardCheck, ExternalLink, FileText, Gift, Image, Inbox, LayoutDashboard, LifeBuoy, LogOut, Menu, Plus,
-  Megaphone, PanelsTopLeft, ReceiptIndianRupee, Search, Settings, ShieldCheck, SlidersHorizontal, Tag, Users, Wrench, X, type LucideIcon,
+  HeartHandshake, Megaphone, PanelsTopLeft, ReceiptIndianRupee, Search, Settings, ShieldCheck, SlidersHorizontal, Tag, Users, Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import { useDB } from '@/store/db';
 import { toast, useUI } from '@/store/ui';
 import { LogoMark } from '@/components/brand/Brand';
 import { cn, formatPhone, normalizePhone, timeAgo } from '@/lib/utils';
 import { PREVIEW } from '@/lib/config';
+import { adminToken } from '@/lib/api';
+import { setUpDatabase, startAdmin, useSync } from '@/store/sync';
+import { Button } from '@/components/ui/Button';
+
+/** With the backend: whether the latest changes are saved. */
+function SaveStatus() {
+  const { status, error } = useSync();
+  if (status === 'idle') return <span className="hidden items-center gap-1.5 text-xs font-medium text-mist-500 md:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Saved</span>;
+  if (status === 'saving') return <span className="inline-flex items-center gap-1.5 text-xs font-medium text-mist-500"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />Saving…</span>;
+  return <span title={error} className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 ring-1 ring-red-200"><span className="h-1.5 w-1.5 rounded-full bg-red-500" />{adminToken.get() ? 'Not saved yet, retrying' : 'Signed out: changes not saved'}</span>;
+}
+
+/** With the backend: loading after sign-in, and the first-time set-up of an empty database. */
+function LiveGate({ onSignedOut }: { onSignedOut: () => void }) {
+  const { ready, empty } = useSync();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState<'' | 'empty' | 'samples'>('');
+  const [round, setRound] = useState(0);
+  const signedOut = useRef(onSignedOut);
+  useEffect(() => { signedOut.current = onSignedOut; }, [onSignedOut]);
+
+  useEffect(() => {
+    let live = true;
+    setError('');
+    startAdmin().then((r) => { if (live && r === 'signed-out') signedOut.current(); }).catch((e: Error) => { if (live) setError(e.message); });
+    return () => { live = false; };
+  }, [round]);
+
+  const setUp = (withSamples: boolean) => {
+    setBusy(withSamples ? 'samples' : 'empty');
+    setUpDatabase(withSamples).catch((e: Error) => { setBusy(''); setError(e.message); });
+  };
+
+  return (
+    <div className="grid min-h-screen place-items-center bg-mist-50 px-4 py-12">
+      <div className="w-full max-w-lg rounded-[1.75rem] bg-white p-8 text-center shadow-lift sm:p-10">
+        <LogoMark className="mx-auto h-12" />
+        {error ? (
+          <>
+            <p className="mt-6 text-lg font-semibold text-ink-950">Could not load the admin panel</p>
+            <p className="mt-2 text-sm text-mist-600">{error}</p>
+            <Button className="mt-6" onClick={() => setRound((n) => n + 1)}>Try again</Button>
+          </>
+        ) : ready && empty ? (
+          <>
+            <p className="mt-6 text-xl font-semibold text-ink-950">Welcome! Let’s set up the database</p>
+            <p className="mt-2 text-sm text-mist-600">This happens once. The website content, prices and settings are saved first; you can change all of them later.</p>
+            <div className="mt-6 grid gap-3">
+              <Button size="lg" loading={busy === 'empty'} disabled={!!busy} onClick={() => setUp(false)}>Start fresh, for real customers</Button>
+              <Button size="lg" variant="outline" loading={busy === 'samples'} disabled={!!busy} onClick={() => setUp(true)}>Start with practice records</Button>
+            </div>
+            <p className="mt-4 text-xs text-mist-500">Practice records are made-up enquiries, quotations and jobs to try things on.</p>
+          </>
+        ) : (
+          <p className="mt-6 animate-pulse text-mist-500" role="status">Loading your data…</p>
+        )}
+      </div>
+    </div>
+  );
+}
 
 interface NavItem { to: string; label: string; icon: LucideIcon; badge?: number; end?: boolean }
 
@@ -23,7 +83,7 @@ function useNav(): { group: string; items: NavItem[] }[] {
   return [
     { group: 'Overview', items: [{ to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true }, { to: '/admin/alerts', label: 'Alerts', icon: Bell, badge: unread }, { to: '/admin/reports', label: 'Reports', icon: ChartColumn }] },
     { group: 'Website', items: [{ to: '/admin/website', label: 'Pages and content', icon: PanelsTopLeft }, { to: '/admin/promotions', label: 'Promotions', icon: Megaphone }, { to: '/admin/media', label: 'Photo library', icon: Image }] },
-    { group: 'Sales', items: [{ to: '/admin/enquiries', label: 'Enquiries', icon: Inbox, badge: newLeads }, { to: '/admin/quotes', label: 'Quotations', icon: FileText }, { to: '/admin/visits', label: 'Site visits', icon: CalendarCheck }, { to: '/admin/customers', label: 'Customers', icon: Users }] },
+    { group: 'Sales', items: [{ to: '/admin/enquiries', label: 'Enquiries', icon: Inbox, badge: newLeads }, { to: '/admin/quotes', label: 'Quotations', icon: FileText }, { to: '/admin/visits', label: 'Site visits', icon: CalendarCheck }, { to: '/admin/customers', label: 'Customers', icon: Users }, { to: '/admin/referrals', label: 'Referrals', icon: HeartHandshake }] },
     { group: 'Operations', items: [{ to: '/admin/jobs', label: 'Jobs', icon: Wrench }, { to: '/admin/amc', label: 'AMC', icon: ShieldCheck }, { to: '/admin/support', label: 'Service requests', icon: LifeBuoy, badge: openTickets }, { to: '/admin/invoices', label: 'Invoices', icon: ReceiptIndianRupee }, { to: '/admin/test-reports', label: 'Test reports', icon: ClipboardCheck }, { to: '/admin/stock', label: 'Stock', icon: Boxes }] },
     { group: 'Setup', items: [{ to: '/admin/prices', label: 'Price list', icon: Tag }, { to: '/admin/estimator', label: 'Estimator', icon: SlidersHorizontal }, { to: '/admin/packages', label: 'Packages and codes', icon: Gift }, { to: '/admin/settings', label: 'Settings', icon: Settings }] },
   ];
@@ -195,10 +255,15 @@ export default function AdminLayout() {
     window.scrollTo(0, 0);
   }, [loc.pathname]);
 
-  // Live alert when a new enquiry arrives (e.g. from the website in another tab).
+  const signOut = useUI((s) => s.signOut);
+  const ready = useSync((s) => s.ready && !s.empty);
+
+  // Live alert when a new enquiry arrives (from the website in another tab, or from the server).
+  // Not while the admin data is first loading.
   useEffect(
     () =>
       useDB.subscribe((s, prev) => {
+        if (!PREVIEW && !useSync.getState().ready) return;
         if (s.leads.length > prev.leads.length) {
           const l = s.leads[0];
           toast({ tone: l.urgent ? 'warning' : 'info', title: l.urgent ? `Urgent: ${l.name}` : `New enquiry from ${l.name}`, description: `${l.ref} · ${l.area} · ${formatPhone(l.phone)}`, action: { label: 'Open enquiry', href: `/admin/enquiries/${l.id}` } });
@@ -207,7 +272,8 @@ export default function AdminLayout() {
     [],
   );
 
-  if (!signedIn) return <Navigate to="/admin/login" replace state={{ from: loc.pathname }} />;
+  if (!signedIn || (!PREVIEW && !adminToken.get())) return <Navigate to="/admin/login" replace state={{ from: loc.pathname }} />;
+  if (!PREVIEW && !ready) return <LiveGate onSignedOut={signOut} />;
 
   return (
     <div className="min-h-screen bg-mist-50">
@@ -229,6 +295,7 @@ export default function AdminLayout() {
             <button type="button" onClick={() => setMobile(true)} className="grid h-10 w-10 place-items-center rounded-xl hover:bg-mist-100 lg:hidden" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
             <GlobalSearch />
             <div className="ml-auto flex items-center gap-2">
+              {!PREVIEW && <SaveStatus />}
               {PREVIEW && <span className="hidden rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200 md:inline">Demo data</span>}
               <button
                 type="button"

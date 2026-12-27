@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { uid } from '@/lib/utils';
+import { PREVIEW } from '@/lib/config';
 
 export type ToastTone = 'success' | 'info' | 'warning' | 'error';
 
@@ -39,7 +40,11 @@ export const useUI = create<UIState>()(
       setHelpOpen: (open) => set({ helpOpen: open }),
       adminSignedIn: false,
       signIn: () => set({ adminSignedIn: true }),
-      signOut: () => set({ adminSignedIn: false }),
+      signOut: () => {
+        set({ adminSignedIn: false });
+        // With a backend: save what is pending, forget the sign-in, and reload so no data stays in memory.
+        if (!PREVIEW) void import('./sync').then((m) => m.stopAdmin()).finally(() => window.location.assign('/admin/login'));
+      },
       bannerHidden: false,
       hideBanner: () => set({ bannerHidden: true }),
     }),

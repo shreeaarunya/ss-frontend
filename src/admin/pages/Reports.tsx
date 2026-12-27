@@ -4,7 +4,7 @@ import type { LeadSource, ServiceId, Tier } from '@/types';
 import { useDB } from '@/store/db';
 import { useTitle } from '@/lib/hooks';
 import { dayKey, downloadText, formatINR, formatPhone, sum, toCsv } from '@/lib/utils';
-import { totalsFor } from '@/lib/quote';
+import { totalsOf } from '@/lib/quote';
 import { SOURCE_LABELS, acceptedQuotes, conversionRate, countBy, funnel, leadValue, revenueByMonth, weeklyEnquiries } from '@/lib/insights';
 import { Button } from '@/components/ui/Button';
 import { Segmented } from '@/components/ui/Controls';
@@ -48,7 +48,7 @@ export default function Reports() {
     const inPeriod = state.leads.filter((l) => new Date(l.createdAt).getTime() >= from);
     const before = state.leads.filter((l) => { const t = new Date(l.createdAt).getTime(); return t >= prevFrom && t < from; });
     const won = acceptedQuotes(state).filter((q) => new Date(q.acceptedAt!).getTime() >= from);
-    const wonValue = sum(won.map((q) => totalsFor(q.lines, q.discount).total));
+    const wonValue = sum(won.map((q) => totalsOf(q).total));
     const replies = inPeriod.filter((l) => l.contactedAt).map((l) => (new Date(l.contactedAt!).getTime() - new Date(l.createdAt).getTime()) / 3600000).sort((a, b) => a - b);
     const median = replies.length ? replies[Math.floor(replies.length / 2)] : null;
     const weeks = Math.ceil(days / 7);
@@ -66,7 +66,7 @@ export default function Reports() {
       sources: countBy(inPeriod, (l) => l.source).map((x) => ({ label: SOURCE_LABELS[x.key as LeadSource], value: x.count })),
       areas: countBy(inPeriod, (l) => l.area).slice(0, 8).map((x) => ({ label: x.key, value: x.count })),
       services: (['cctv', 'electrical', 'security'] as ServiceId[]).map((sv) => ({ label: SERVICE_LABELS[sv], value: inPeriod.filter((l) => l.service === sv).length, color: SERVICE_COLORS[sv] })),
-      tiers: (['good', 'better', 'best'] as Tier[]).map((t) => ({ label: state.estimator.tiers[t].name, value: inPeriod.filter((l) => l.estimate?.tier === t).length })),
+      tiers: (['good', 'better', 'best'] as Tier[]).map((t) => ({ label: state.estimator.tiers[t].name, value: inPeriod.filter((l) => l.estimate?.tier === t && !l.estimate.custom).length })).concat({ label: 'Built part by part', value: inPeriod.filter((l) => l.estimate?.custom).length }),
       lost: countBy(inPeriod.filter((l) => l.status === 'lost'), (l) => l.lostReason || 'No reason noted').map((x) => ({ label: x.key, value: x.count })),
       funnel: funnel(state, days),
     };

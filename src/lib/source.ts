@@ -41,6 +41,16 @@ export function getSource(): LeadSource {
   }
 }
 
+/** A friend opened a referral link (/r/CODE): their enquiry is tagged and the code is filled in. */
+export function rememberReferral(code: string): void {
+  try {
+    sessionStorage.setItem(REF, code.trim().toUpperCase());
+    sessionStorage.setItem(KEY, 'referral');
+  } catch {
+    // storage blocked: the friend can still type the code
+  }
+}
+
 export function getReferral(): string {
   try {
     return sessionStorage.getItem(REF) ?? '';

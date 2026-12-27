@@ -5,7 +5,7 @@ import type { JobStatus, Quote } from '@/types';
 import { useDB } from '@/store/db';
 import { useTitle } from '@/lib/hooks';
 import { formatDay, formatINR } from '@/lib/utils';
-import { totalsFor } from '@/lib/quote';
+import { totalsOf } from '@/lib/quote';
 import { Tabs } from '@/components/ui/Controls';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Overlay';
@@ -53,7 +53,7 @@ export default function Jobs() {
               <li key={q.id}>
                 <button type="button" onClick={() => { setPick(false); setQuote(q); }} className="flex w-full items-center justify-between rounded-xl border border-mist-200 px-4 py-3 text-left hover:bg-mist-50">
                   <span><span className="block font-semibold">{q.customer.name}</span><span className="text-xs text-mist-500">{q.number} · {q.title}</span></span>
-                  <span className="font-semibold tabular-nums">{formatINR(totalsFor(q.lines, q.discount).total)}</span>
+                  <span className="font-semibold tabular-nums">{formatINR(totalsOf(q).total)}</span>
                 </button>
               </li>
             ))}
