@@ -2,7 +2,7 @@
 // The PDF libraries load on demand so they don't slow down the website.
 import type { Customer, Job, QuoteLine, Settings, TestReport } from '@/types';
 import { addMonths, amountInWords, formatDate, formatPhone, formatRs } from './utils';
-import { breakdown, lineAmount, totalsFor } from './quote';
+import { breakdown, lineAmount, totalsOf } from './quote';
 import type { RowInput } from 'jspdf-autotable';
 import logoUrl from '@/assets/brand/logo-full.png';
 
@@ -147,6 +147,8 @@ export interface DocPdf {
   lines: QuoteLine[];
   discount: number;
   discountLabel?: string;
+  /** Rates on this document already include GST, so the tax is shown as part of the total, not added to it. */
+  gstIncluded?: boolean;
   range?: { low: number; high: number };
   notes?: string[];
   payments?: { at: string; amount: number; mode: string }[];
@@ -201,10 +203,11 @@ export async function downloadDocPdf(d: DocPdf): Promise<void> {
   });
   y = lastY(doc) + 6;
 
-  const t = totalsFor(d.lines, d.discount);
+  const t = totalsOf(d);
   const rows: [string, string][] = [['Subtotal', money(t.subtotal)]];
   if (t.discount > 0) rows.push([d.discountLabel ? `Discount (${d.discountLabel.split(':')[0]})` : 'Discount', `- ${money(t.discount)}`]);
-  rows.push(['Taxable value', money(t.taxable)], ['CGST', money(t.cgst)], ['SGST', money(t.sgst)]);
+  const inc = d.gstIncluded ? ' (included)' : '';
+  rows.push(['Taxable value', money(t.taxable)], [`CGST${inc}`, money(t.cgst)], [`SGST${inc}`, money(t.sgst)]);
   if (t.roundOff) rows.push(['Round off', `${t.roundOff > 0 ? '+' : '-'} ${money(Math.abs(t.roundOff))}`]);
   y = ensureSpace(doc, y, 50);
   autoTable(doc, {

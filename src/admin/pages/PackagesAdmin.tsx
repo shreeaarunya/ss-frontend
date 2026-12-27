@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ExternalLink, Pencil, Plus, Trash } from 'lucide-react';
+import { describeProgram } from '@/lib/referrals';
 import type { Coupon, Package, Tier } from '@/types';
 import { useDB } from '@/store/db';
 import { toast } from '@/store/ui';
@@ -38,7 +40,6 @@ export default function PackagesAdmin() {
   const state = useDB();
   const [pkg, setPkg] = useState<Package | null>(null);
   const [coupon, setCoupon] = useState<{ c: Coupon; original?: string } | null>(null);
-  const [reward, setReward] = useState(state.settings.referralReward);
 
   return (
     <>
@@ -62,9 +63,9 @@ export default function PackagesAdmin() {
               ]}
             />
           </Section>
-          <Section title="Referral reward" description="Shown on every customer’s private page and the packages page. Referred customers get the REFER500 code automatically.">
-            <Textarea rows={3} value={reward} onChange={(e) => setReward(e.target.value)} />
-            <Button className="mt-3" size="sm" variant="dark" disabled={reward === state.settings.referralReward} onClick={() => { state.updateSettings({ referralReward: reward }); toast({ title: 'Referral reward updated' }); }}>Save</Button>
+          <Section title="Referral programme" description="Rewards for customers who bring their friends.">
+            <p className="text-sm text-mist-700">{state.settings.referral.enabled ? describeProgram(state.settings.referral) : 'Referrals are switched off.'}</p>
+            <Link to="/admin/referrals" className="mt-3 inline-flex h-9 items-center rounded-full bg-ink-900 px-4 text-sm font-medium text-white hover:bg-ink-800">Manage referrals</Link>
           </Section>
         </div>
       </div>

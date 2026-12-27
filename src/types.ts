@@ -58,9 +58,34 @@ export interface SecurityInput {
   epabx: { lines: number; extensions: number };
 }
 
+export type CctvSystem = 'analog' | 'ip';
+
+/** What a customer chose in the CCTV package builder (/cctv-builder). See lib/pricing/kit.ts. */
+export interface CctvKitInput {
+  system: CctvSystem;
+  cameras: number;
+  /** Recorder channels: 4, 8, 16 or 32. */
+  channels: number;
+  /** Megapixels. */
+  resolution: number;
+  look: 'bullet' | 'dome' | 'both';
+  /** With 'both': how many are bullets. The rest are domes. */
+  bullets: number;
+  /** Average cable from a camera to the recorder, in metres. */
+  cableRun: number;
+  /** Hard disk in TB; 0 for none. */
+  hdd: number;
+  /** The customer's change to an automatic quantity, by price-list key, e.g. { jbox: 2 } for two more. */
+  adjust: Record<string, number>;
+  /** Extras switched on, with their quantity, by price-list key. */
+  extras: Record<string, number>;
+}
+
 export interface EstimateInput {
   service: ServiceId;
   tier: Tier;
+  /** Set when the customer built the CCTV system part by part; it replaces the answers in `cctv`. */
+  kit?: CctvKitInput;
   property: PropertyInput;
   cctv: CctvInput;
   electrical: ElectricalInput;
@@ -99,6 +124,10 @@ export interface EstimateResult {
   summary: string;
   highlights: string[];
   notes: string[];
+  /** The rates already include GST, so `gst` is part of the total and not added to it. */
+  gstIncluded?: boolean;
+  /** Built part by part in the package builder, so it has no Good/Better/Best option. */
+  custom?: boolean;
 }
 
 // ---- catalogue and settings ------------------------------------------------
@@ -120,6 +149,8 @@ export interface PriceItem {
   active: boolean;
   stock: number;
   minStock: number;
+  /** A placeholder rate the owner has not confirmed yet. Cleared when the rate is changed. */
+  check?: boolean;
 }
 
 export interface Zone {
@@ -150,6 +181,10 @@ export interface EstimatorConfig {
   zones: Zone[];
   siteVisitFee: number;
   tiers: Record<Tier, TierInfo>;
+  /** Price-list rates include GST, the way the owner writes his quotations. */
+  pricesIncludeGst?: boolean;
+  /** How many of each accessory a camera needs in the package builder. */
+  kit?: { bncPerCamera: number; dcPerCamera: number; rj45PerCamera: number; boxesPerCamera: number; spikeGuards: number };
 }
 
 export interface Coupon {
@@ -200,7 +235,7 @@ export interface Settings {
   alertEmail: string;
   dailySummaryTime: string;
   googleReviewUrl: string;
-  referralReward: string;
+  referral: ReferralProgram;
   team: TeamMember[];
   slots: string[];
   closedDays: number[];
@@ -283,6 +318,8 @@ export interface QuoteLine {
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'declined';
 
 export interface Quote {
+  /** The rates include GST (copied from the estimator settings when it was made). */
+  gstIncluded?: boolean;
   id: string;
   number: string;
   token: string;
@@ -302,6 +339,50 @@ export interface Quote {
   version: number;
   versions: { version: number; at: string; total: number }[];
   notes: string;
+  /** Referral credit taken off this quotation; included in `discount`. */
+  referralCredit?: { amount: number; ids: string[] };
+}
+
+// ---- referrals ---------------------------------------------------------------
+
+export type ReferralStatus = 'pending' | 'earned' | 'redeemed' | 'cancelled';
+
+/** One friend referred by a customer. The customer earns credit once the friend's work is done. */
+export interface Referral {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  /** The code the friend used; it belongs to the referrer. */
+  code: string;
+  referrer: { leadId?: string; name: string; phone: string };
+  friend: { leadId: string; name: string; phone: string; area: string };
+  /** What the friend saved on their first estimate. */
+  friendDiscount: number;
+  status: ReferralStatus;
+  /** Credit in rupees, fixed when it is earned. */
+  reward: number;
+  earnedAt?: string;
+  redeemedAt?: string;
+  /** The quotation number the credit was used on. */
+  redeemedOn?: string;
+  note?: string;
+}
+
+export interface ReferralProgram {
+  enabled: boolean;
+  /** The friend's welcome offer on their first job. */
+  friendOffer: { type: 'percent' | 'flat'; value: number; max: number };
+  /** Credit the customer earns for each friend. */
+  reward: { type: 'percent' | 'flat'; value: number; max: number };
+  /** The customer earns when the friend accepts the quotation, or when the friend's job is completed. */
+  earnOn: 'accepted' | 'completed';
+  /** The friend's job must be worth at least this much. */
+  minJobValue: number;
+  /** Unused credit lapses after this many days. 0: never. */
+  expiryDays: number;
+  /** Extra perks for customers who refer many friends. */
+  milestones: { count: number; perk: string }[];
+  terms: string[];
 }
 
 // ---- operations --------------------------------------------------------------
@@ -377,6 +458,8 @@ export interface Payment {
 }
 
 export interface Invoice {
+  /** The rates include GST (copied from the estimator settings when it was made). */
+  gstIncluded?: boolean;
   id: string;
   number: string;
   quoteId?: string;
@@ -475,11 +558,13 @@ export interface MediaItem {
   size: number;
   type: string;
   createdAt: string;
+  /** Where the photo is served from once it is uploaded to the server (Cloudinary). */
+  url?: string;
 }
 
 export type AccentId = 'filament' | 'ocean' | 'emerald' | 'crimson' | 'gold' | 'violet';
 
-export type HomeSectionId = 'estimate' | 'services' | 'story' | 'work' | 'process' | 'packages' | 'founder' | 'reviews' | 'faq' | 'cta';
+export type HomeSectionId = 'estimate' | 'builder' | 'services' | 'story' | 'work' | 'process' | 'packages' | 'founder' | 'reviews' | 'faq' | 'cta';
 
 export interface SiteContent {
   theme: { accent: AccentId };

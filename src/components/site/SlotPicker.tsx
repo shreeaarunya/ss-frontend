@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { addDays, cn, dayKey } from '@/lib/utils';
 import { useDB } from '@/store/db';
+import { isAdminLoaded } from '@/store/sync';
+import { busySlots } from '@/lib/actions';
+import { PREVIEW } from '@/lib/config';
 
 function slotHour(slot: string): number {
   const m = slot.match(/(\d+)(?::(\d+))?\s*(AM|PM)/i);
@@ -16,18 +19,30 @@ function slotHour(slot: string): number {
  * The next ten open days of visit slots. Closed days, fully booked days and days whose slots
  * have all passed are left out, so the first day shown always has a time to pick.
  */
-export function SlotPicker({ onPick, current, busy }: { onPick: (date: string, slot: string) => void; current?: { date: string; slot: string }; busy?: boolean }) {
+export function SlotPicker({ onPick, current, busy, token }: { onPick: (date: string, slot: string) => void; current?: { date: string; slot: string }; busy?: boolean; token?: string }) {
   const settings = useDB((s) => s.settings);
   const leads = useDB((s) => s.leads);
   const jobs = useDB((s) => s.jobs);
+  // A customer's browser only holds their own records, so with the backend the taken times come
+  // from the server (leaving out this customer's own visit). The admin has everything locally.
+  const remoteOn = !PREVIEW && !isAdminLoaded();
+  const [remote, setRemote] = useState<{ date: string; slot: string }[]>([]);
+  useEffect(() => {
+    if (!remoteOn) return;
+    let live = true;
+    busySlots(token).then((r) => { if (live) setRemote(r); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [remoteOn, token]);
 
   const unavailable = useMemo(() => {
     const capacity = Math.max(1, settings.team.filter((t) => t.role !== 'Owner').length);
     const now = new Date();
     const today = dayKey(now);
-    const count = (d: string, s: string) => leads.filter((l) => l.visit?.status === 'booked' && l.visit.date === d && l.visit.slot === s).length + jobs.filter((j) => j.date === d && j.slot === s && j.status !== 'completed').length;
+    const count = (d: string, s: string) => remoteOn
+      ? remote.filter((b) => b.date === d && b.slot === s).length
+      : leads.filter((l) => l.visit?.status === 'booked' && l.visit.date === d && l.visit.slot === s).length + jobs.filter((j) => j.date === d && j.slot === s && (j.status === 'scheduled' || j.status === 'in-progress')).length;
     return (d: string, s: string) => (d === today && slotHour(s) <= now.getHours() + 1) || count(d, s) >= capacity;
-  }, [leads, jobs, settings.team]);
+  }, [leads, jobs, settings.team, remoteOn, remote]);
 
   const days = useMemo(() => {
     const out: Date[] = [];

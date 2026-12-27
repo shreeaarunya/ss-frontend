@@ -5,7 +5,7 @@ import { useDB } from '@/store/db';
 import { toast } from '@/store/ui';
 import { useTitle } from '@/lib/hooks';
 import { dayKey, formatDate, formatINR, waLink } from '@/lib/utils';
-import { invoiceDue, invoicePaid, invoiceStatus, totalsFor } from '@/lib/quote';
+import { invoiceDue, invoicePaid, invoiceStatus, totalsOf } from '@/lib/quote';
 import { paymentReminderText } from '@/lib/messages';
 import { downloadDocPdf } from '@/lib/pdf';
 import { Button } from '@/components/ui/Button';
@@ -13,6 +13,7 @@ import { Badge, EmptyState } from '@/components/ui/Feedback';
 import { Drawer, Modal } from '@/components/ui/Overlay';
 import { Field, Input, Select } from '@/components/ui/Field';
 import { DataTable, INVOICE_TONE, KV, NumberInput, PageHeader, StatCard } from '../ui';
+import { sendsWhatsApp } from '@/store/sync';
 
 export default function Invoices() {
   useTitle('Invoices');
@@ -30,7 +31,7 @@ export default function Invoices() {
   const pdf = (id: string) => {
     const i = state.invoices.find((x) => x.id === id);
     if (!i) return;
-    return downloadDocPdf({ kind: 'Tax invoice', number: i.number, date: i.date, dueDate: i.dueDate, customer: i.customer, lines: i.lines, discount: i.discount, payments: i.payments, payAmount: invoiceDue(i), settings: s });
+    return downloadDocPdf({ kind: 'Tax invoice', number: i.number, date: i.date, dueDate: i.dueDate, customer: i.customer, lines: i.lines, discount: i.discount, gstIncluded: i.gstIncluded, payments: i.payments, payAmount: invoiceDue(i), settings: s });
   };
 
   return (
@@ -49,7 +50,7 @@ export default function Invoices() {
         columns={[
           { key: 'n', header: 'Invoice', cell: (i) => <div><p className="font-semibold">{i.number}</p><p className="text-xs text-mist-500">{formatDate(i.date)}</p></div> },
           { key: 'c', header: 'Customer', cell: (i) => <div><p className="font-medium">{i.customer.name}</p><p className="text-xs text-mist-500">{i.customer.area}</p></div> },
-          { key: 't', header: 'Total', align: 'right', cell: (i) => <span className="tabular-nums">{formatINR(totalsFor(i.lines, i.discount).total)}</span> },
+          { key: 't', header: 'Total', align: 'right', cell: (i) => <span className="tabular-nums">{formatINR(totalsOf(i).total)}</span> },
           { key: 'p', header: 'Paid', align: 'right', cell: (i) => <span className="tabular-nums text-emerald-700">{formatINR(invoicePaid(i))}</span> },
           { key: 'd', header: 'Balance', align: 'right', cell: (i) => <span className="font-semibold tabular-nums">{formatINR(invoiceDue(i))}</span> },
           { key: 'due', header: 'Due', cell: (i) => <span className="whitespace-nowrap text-mist-500">{formatDate(i.dueDate)}</span> },
@@ -57,14 +58,14 @@ export default function Invoices() {
         ]}
       />
       <Drawer open={!!inv} onClose={() => setOpenId(null)} title={inv?.number ?? ''} description={inv ? `${inv.customer.name} · ${formatDate(inv.date)}` : ''} size="lg"
-        footer={inv && <><Button variant="outline" icon={<Download className="h-4 w-4" />} onClick={() => pdf(inv.id)}>Invoice PDF</Button>{invoiceDue(inv) > 0 && <Button variant="whatsapp" icon={<BellRing className="h-4 w-4" />} onClick={() => { state.remindPayment(inv.id); window.open(waLink(inv.customer.phone, paymentReminderText(inv, s)), '_blank', 'noopener'); }}>Send reminder</Button>}</>}>
+        footer={inv && <><Button variant="outline" icon={<Download className="h-4 w-4" />} onClick={() => pdf(inv.id)}>Invoice PDF</Button>{invoiceDue(inv) > 0 && <Button variant="whatsapp" icon={<BellRing className="h-4 w-4" />} onClick={() => { state.remindPayment(inv.id); if (!sendsWhatsApp()) window.open(waLink(inv.customer.phone, paymentReminderText(inv, s)), '_blank', 'noopener'); }}>Send reminder</Button>}</>}>
         {inv && (() => {
-          const t = totalsFor(inv.lines, inv.discount);
+          const t = totalsOf(inv);
           return (
             <div className="space-y-6">
               <div className="divide-y divide-mist-100 rounded-xl border border-mist-200 px-4">
                 <KV label="Taxable value">{formatINR(t.taxable)}</KV>
-                <KV label="CGST + SGST">{formatINR(t.gst)}</KV>
+                <KV label={inv.gstIncluded ? 'CGST + SGST (included)' : 'CGST + SGST'}>{formatINR(t.gst)}</KV>
                 <KV label="Total">{formatINR(t.total)}</KV>
                 <KV label="Paid"><span className="text-emerald-700">{formatINR(invoicePaid(inv))}</span></KV>
                 <KV label="Balance"><span className="text-lg font-semibold">{formatINR(invoiceDue(inv))}</span></KV>
@@ -97,7 +98,7 @@ export default function Invoices() {
         {ready.length === 0 ? <EmptyState title="Every accepted quotation already has an invoice" /> : (
           <ul className="space-y-2">
             {ready.map((q) => (
-              <li key={q.id}><button type="button" onClick={() => { const i = state.createInvoice(q.id); setPick(false); if (i) { setOpenId(i.id); setPay({ amount: invoiceDue(i), mode: 'UPI', at: dayKey(), note: '' }); toast({ title: `${i.number} created` }); } }} className="flex w-full items-center justify-between rounded-xl border border-mist-200 px-4 py-3 text-left hover:bg-mist-50"><span><span className="block font-semibold">{q.customer.name}</span><span className="text-xs text-mist-500">{q.number}</span></span><span className="font-semibold tabular-nums">{formatINR(totalsFor(q.lines, q.discount).total)}</span></button></li>
+              <li key={q.id}><button type="button" onClick={() => { const i = state.createInvoice(q.id); setPick(false); if (i) { setOpenId(i.id); setPay({ amount: invoiceDue(i), mode: 'UPI', at: dayKey(), note: '' }); toast({ title: `${i.number} created` }); } }} className="flex w-full items-center justify-between rounded-xl border border-mist-200 px-4 py-3 text-left hover:bg-mist-50"><span><span className="block font-semibold">{q.customer.name}</span><span className="text-xs text-mist-500">{q.number}</span></span><span className="font-semibold tabular-nums">{formatINR(totalsOf(q).total)}</span></button></li>
             ))}
           </ul>
         )}

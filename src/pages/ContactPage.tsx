@@ -6,6 +6,7 @@ import { useDB } from '@/store/db';
 import { useUI } from '@/store/ui';
 import { useTitle } from '@/lib/hooks';
 import { getSource } from '@/lib/source';
+import { attempt, submitEnquiry } from '@/lib/actions';
 import { normalizePhone, telHref, waLink } from '@/lib/utils';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { AreaPicker } from '@/components/ui/AreaPicker';
@@ -17,7 +18,6 @@ export default function ContactPage() {
   useTitle('Contact');
   const s = useDB((st) => st.settings);
   const areas = useDB((st) => st.areas);
-  const submit = useDB((st) => st.submitEnquiry);
   const openHelp = useUI((st) => st.setHelpOpen);
   const [f, setF] = useState({ name: '', phone: '', email: '', service: 'cctv' as ServiceId, area: '', message: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -31,7 +31,7 @@ export default function ContactPage() {
     if (!f.message.trim()) e.message = 'Tell us briefly what you need.';
     setErrors(e);
     if (Object.keys(e).length) return;
-    setDone(submit({ kind: 'contact', service: f.service, area: f.area, source: getSource(), contact: { name: f.name, phone: normalizePhone(f.phone)!, email: f.email, message: f.message } }));
+    attempt(submitEnquiry({ kind: 'contact', service: f.service, area: f.area, source: getSource(), contact: { name: f.name, phone: normalizePhone(f.phone)!, email: f.email, message: f.message } }), setDone);
   };
 
   const cards = [

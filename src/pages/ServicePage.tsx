@@ -13,6 +13,8 @@ import { Media } from '@/components/ui/Media';
 import { WhatsAppIcon } from '@/components/brand/Brand';
 import { SoftBackdrop } from '@/components/brand/Art';
 import { SectionHeading } from '@/components/layout/SiteLayout';
+import { BuilderBand } from '@/components/site/BuilderBand';
+import { WORK } from '@/data/photos';
 import { CtaBand, FaqList, PackageCard, ProjectCard, ProjectLightbox, Reveal } from '@/components/site/SiteBits';
 import NotFound from './NotFound';
 
@@ -142,6 +144,12 @@ export default function ServicePage() {
           </div>
         </div>
       </section>
+
+      {sc.id === 'cctv' && (
+        <section className="container-wide pb-20 sm:pb-28">
+          <BuilderBand image={WORK.installCamera} />
+        </section>
+      )}
 
       {myPackages.length > 0 && (
         <section id="packages" className="container-wide scroll-mt-32 pb-20 sm:pb-28">

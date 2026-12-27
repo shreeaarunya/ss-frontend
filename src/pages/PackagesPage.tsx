@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Check, ChevronRight, Copy, ShieldCheck } from 'lucide-react';
+import { describeProgram } from '@/lib/referrals';
 import type { ServiceId } from '@/types';
 import { useDB } from '@/store/db';
 import { toast } from '@/store/ui';
@@ -11,6 +13,8 @@ import { ButtonA } from '@/components/ui/Button';
 import { WhatsAppIcon } from '@/components/brand/Brand';
 import { SectionHeading } from '@/components/layout/SiteLayout';
 import { PromoBanner, useLivePromos } from '@/components/site/Promo';
+import { BuilderBand } from '@/components/site/BuilderBand';
+import { WORK } from '@/data/photos';
 import { CtaBand, PackageCard, PageHero, Reveal } from '@/components/site/SiteBits';
 
 const FILTERS: ('all' | ServiceId)[] = ['all', 'cctv', 'electrical', 'security'];
@@ -56,6 +60,12 @@ export default function PackagesPage() {
           ))}
         </div>
       </section>
+
+      {(tab === 'all' || tab === 'cctv') && (
+        <section className="container-wide pb-20 sm:pb-28">
+          <BuilderBand image={WORK.setupRecorder} />
+        </section>
+      )}
 
       {offers.length > 0 && (
         <section className="bg-mist-100">
@@ -114,10 +124,11 @@ export default function PackagesPage() {
             <div>
               <p className="eyebrow">Referral rewards</p>
               <h2 className="title-2 mt-5 text-ink-950">Share us. <em className="accent">You both save.</em></h2>
-              <p className="lede mt-5 text-ink-500">{settings.referralReward}</p>
+              <p className="lede mt-5 text-ink-500">{describeProgram(settings.referral)}</p>
+              <Link to="/refer" className="mt-6 inline-flex items-center gap-1.5 text-[15px] font-semibold text-ink-900 hover:text-flame-700">How referrals work <ChevronRight className="h-4 w-4 text-flame-500" /></Link>
             </div>
             <ol className="space-y-3">
-              {['Every customer gets a personal code on their estimate page.', 'Your friend enters it in the estimator or opens your share link.', 'Once their job is done, you both get your reward.'].map((t, i) => (
+              {['Every customer gets a personal code and share link on their private page.', 'Your friend opens your link or enters the code in the estimator.', 'Once their work is done, your credit comes off your next job.'].map((t, i) => (
                 <li key={t} className="flex items-center gap-4 rounded-2xl bg-mist-100 p-5 text-[16px] text-ink-800">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink-900 font-serif text-[20px] italic text-white">{i + 1}</span>
                   {t}

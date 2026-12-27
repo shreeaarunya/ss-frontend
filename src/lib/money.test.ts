@@ -48,7 +48,8 @@ describe('pricing engine', () => {
 
   it('turns an estimate into quotation lines with the same total', () => {
     const e = estimate(defaultInput('cctv'), ctx);
-    expect(totalsFor(linesFromEstimate(e), e.discount).total).toBe(e.total);
+    expect(e.gstIncluded).toBe(true);
+    expect(totalsFor(linesFromEstimate(e), e.discount, e.gstIncluded).total).toBe(e.total);
   });
 });
 
@@ -58,7 +59,7 @@ describe('wiring and installation costs', () => {
 
   it('always includes cable, fittings and labour with the cameras', () => {
     const k = keys(base);
-    for (const key of ['cable.cat6', 'misc.sundries', 'lab.camera', 'lab.cable', 'lab.setup', 'lab.handover']) expect(k).toContain(key);
+    for (const key of ['cable.cat6', 'jbox', 'spike', 'lab.camera', 'lab.cable', 'lab.setup']) expect(k).toContain(key);
   });
 
   it('uses the customer’s own cable length when given', () => {
@@ -71,7 +72,7 @@ describe('wiring and installation costs', () => {
   it('adds high mounting, power points and a rack only when asked', () => {
     expect(keys(base)).not.toContain('lab.height');
     const k = keys({ ...base, cctv: { ...base.cctv, height: true, powerPoints: 2, rack: true } });
-    expect(k).toEqual(expect.arrayContaining(['lab.height', 'cctv.power', 'lab.power', 'rack.dvr']));
+    expect(k).toEqual(expect.arrayContaining(['lab.height', 'cctv.power', 'lab.power', 'rack.2u']));
   });
 
   it('splits every rupee into equipment, wiring, labour and travel', () => {

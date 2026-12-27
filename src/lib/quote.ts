@@ -1,6 +1,6 @@
 // Totals for quotations and invoices. Goa jobs are intra-state, so GST is shown as CGST + SGST.
-import type { EstimateLine, EstimateResult, Invoice, LineCategory, QuoteLine } from '@/types';
-import { round2, sum, uid } from './utils';
+import type { EstimateLine, EstimateResult, Invoice, LineCategory, QuoteLine, Tier } from '@/types';
+import { formatINR, formatRange, round2, sum, uid } from './utils';
 
 export interface Totals {
   subtotal: number;
@@ -20,15 +20,31 @@ export function lineAmount(l: QuoteLine): number {
   return round2(l.qty * l.rate);
 }
 
-export function totalsFor(lines: QuoteLine[], discount = 0): Totals {
+/** Totals for a quotation, invoice or draft, using its own GST setting. */
+export function totalsOf(d: { lines: QuoteLine[]; discount: number; gstIncluded?: boolean }): Totals {
+  return totalsFor(d.lines, d.discount, d.gstIncluded);
+}
+
+/** `gstIncluded`: the rates already contain GST, so the tax is taken out of them instead of added on top. */
+export function totalsFor(lines: QuoteLine[], discount = 0, gstIncluded = false): Totals {
   const subtotal = round2(sum(lines.map(lineAmount)));
   const d = Math.min(Math.max(0, discount), subtotal);
   const ratio = subtotal > 0 ? (subtotal - d) / subtotal : 1;
-  const gst = round2(sum(lines.map((l) => (lineAmount(l) * l.gst) / 100)) * ratio);
-  const taxable = round2(subtotal - d);
+  const gst = round2(sum(lines.map((l) => (lineAmount(l) * l.gst) / (gstIncluded ? 100 + l.gst : 100))) * ratio);
+  const taxable = round2(subtotal - d - (gstIncluded ? gst : 0));
   const total = Math.round(taxable + gst);
   const cost = round2(sum(lines.map((l) => l.cost)));
   return { subtotal, discount: d, taxable, gst, cgst: round2(gst / 2), sgst: round2(gst / 2), roundOff: round2(total - taxable - gst), total, cost, margin: round2(taxable - cost) };
+}
+
+/** The price a customer sees: one figure for a system they built part by part, otherwise the estimated range. */
+export function estimatePrice(e: EstimateResult): string {
+  return e.custom ? formatINR(e.total) : formatRange(e.low, e.high);
+}
+
+/** What the customer chose: the option name, or a system they built part by part. */
+export function optionName(e: EstimateResult, tiers: Record<Tier, { name: string }>): string {
+  return e.custom ? 'Built part by part' : `${tiers[e.tier].name} option`;
 }
 
 export function linesFromEstimate(e: EstimateResult): QuoteLine[] {
@@ -71,7 +87,7 @@ export function invoicePaid(inv: Invoice): number {
 }
 
 export function invoiceDue(inv: Invoice): number {
-  return Math.max(0, round2(totalsFor(inv.lines, inv.discount).total - invoicePaid(inv)));
+  return Math.max(0, round2(totalsOf(inv).total - invoicePaid(inv)));
 }
 
 export function invoiceStatus(inv: Invoice, now = new Date()): 'paid' | 'partly paid' | 'unpaid' | 'overdue' {

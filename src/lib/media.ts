@@ -1,10 +1,12 @@
 // Photos uploaded in the admin panel. In this preview they are resized in the browser and
 // kept in IndexedDB (localStorage is far too small for photos); the rest of the app only
-// stores a reference like "idb:img_ab12". When the backend arrives, uploads go to object
-// storage instead and references become ordinary URLs, so nothing else has to change.
+// stores a reference like "idb:img_ab12". With the backend, uploads go to Cloudinary and the
+// library entry carries the photo's address, so the same references keep working everywhere.
 import { useEffect, useState } from 'react';
 import type { MediaItem, MediaRef } from '@/types';
 import { iso, uid } from './utils';
+import { PREVIEW } from './config';
+import { api } from './api';
 
 const DB_NAME = 'sutar-solutions-media';
 const STORE = 'images';
@@ -39,6 +41,26 @@ function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequ
 }
 
 const urls = new Map<string, string>();
+
+/** With a backend, library photos live on Cloudinary; their refs stay "idb:<id>" and resolve to that address. */
+export function registerMedia(items: MediaItem[]): void {
+  for (const m of items) if (m.url) urls.set(m.id, m.url);
+}
+
+/** Uploads one prepared photo straight to Cloudinary, with a signature from the backend. */
+async function uploadToCloud(blob: Blob, name: string): Promise<MediaItem> {
+  const sig = await api<{ url: string; apiKey: string; timestamp: number; folder: string; signature: string }>('/admin/uploads/sign', { method: 'POST', admin: true });
+  const form = new FormData();
+  form.append('file', blob, name);
+  form.append('api_key', sig.apiKey);
+  form.append('timestamp', String(sig.timestamp));
+  form.append('folder', sig.folder);
+  form.append('signature', sig.signature);
+  const res = await fetch(sig.url, { method: 'POST', body: form });
+  if (!res.ok) throw new Error('Upload failed');
+  const r = (await res.json()) as { public_id: string; secure_url: string; width: number; height: number; bytes: number; format: string };
+  return { id: r.public_id, url: r.secure_url, name: name.replace(/\.[^.]+$/, ''), width: r.width, height: r.height, size: r.bytes, type: `image/${r.format}`, createdAt: iso() };
+}
 
 export const isStoredRef = (ref?: MediaRef): boolean => !!ref && ref.startsWith('idb:');
 export const refFor = (id: string): MediaRef => `idb:${id}`;
@@ -108,6 +130,12 @@ export async function importPhotos(files: File[], maxSide = 2400): Promise<{ ite
     }
     try {
       const { blob, width, height } = await prepare(file, maxSide);
+      if (!PREVIEW) {
+        const item = await uploadToCloud(blob, file.name);
+        registerMedia([item]);
+        items.push(item);
+        continue;
+      }
       const id = uid('img_');
       await run('readwrite', (s) => s.put(blob, id));
       urls.set(id, URL.createObjectURL(blob));
