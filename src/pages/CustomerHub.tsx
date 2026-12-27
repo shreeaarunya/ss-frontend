@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CalendarCheck, Check, CircleCheck, Copy, Download, FileText, Gift, Info, LifeBuoy, PenLine, Phone, QrCode, ShieldCheck, Wrench, X } from 'lucide-react';
+import { CalendarCheck, Check, CircleCheck, Download, FileText, Info, LifeBuoy, PenLine, Phone, QrCode, ShieldCheck, Wrench, X } from 'lucide-react';
 import { findByToken, useDB } from '@/store/db';
 import { toast } from '@/store/ui';
 import { useTitle } from '@/lib/hooks';
-import { addDays, addMonths, cn, copyText, formatDate, formatDay, formatINR, formatINR2, formatRange, telHref, waLink } from '@/lib/utils';
-import { breakdown, lineAmount, totalsFor } from '@/lib/quote';
+import { addDays, addMonths, cn, formatDate, formatDay, formatINR, formatINR2, telHref, waLink } from '@/lib/utils';
+import { breakdown, estimatePrice, lineAmount, optionName, totalsOf } from '@/lib/quote';
 import { downloadDocPdf, qrDataUrl, upiLink } from '@/lib/pdf';
-import { siteUrl } from '@/lib/messages';
 import { SERVICE_NAMES, SIZE_LABELS } from '@/lib/pricing/defaults';
 import type { EstimateLine, QuoteLine } from '@/types';
 import { Button, ButtonA, ButtonLink } from '@/components/ui/Button';
 import { Badge, Card } from '@/components/ui/Feedback';
 import { SlotPicker } from '@/components/site/SlotPicker';
 import { ServiceBadge, WhatsAppIcon } from '@/components/brand/Brand';
+import { ReferralCard } from '@/components/site/Referral';
 import { PREVIEW } from '@/lib/config';
+import { acceptQuote, attempt, bookVisit, cancelVisit, claimPayment, loadHub } from '@/lib/actions';
 
 type AnyLine = EstimateLine | QuoteLine;
 
@@ -110,15 +111,32 @@ export default function CustomerHub() {
   const [qr, setQr] = useState<string>('');
   const [paying, setPaying] = useState(false);
   const isNew = params.get('new') === '1';
+  // With the backend, the page loads this customer's records through their link first.
+  const [loading, setLoading] = useState(!PREVIEW);
+  useEffect(() => {
+    if (PREVIEW) return;
+    let live = true;
+    setLoading(true);
+    void loadHub(token).then(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [token]);
   useTitle(lead ? `Your estimate ${lead.ref}` : 'Your estimate');
 
-  const qTotals = quote ? totalsFor(quote.lines, quote.discount) : null;
+  const qTotals = quote ? totalsOf(quote) : null;
   const advance = qTotals ? Math.round((qTotals.total * s.advancePercent) / 100) : 0;
   const finalQuote = quote && (quote.status === 'sent' || quote.status === 'accepted') ? quote : undefined;
 
   useEffect(() => {
     if (finalQuote && s.upiId && advance > 0) void qrDataUrl(upiLink(s, advance, finalQuote.number)).then(setQr);
   }, [finalQuote, s, advance]);
+
+  if (loading && !lead && !quote) {
+    return (
+      <div className="container-x grid min-h-[60vh] place-items-center py-20 text-center" role="status">
+        <p className="animate-pulse text-mist-500">Opening your page…</p>
+      </div>
+    );
+  }
 
   if (!lead && !quote) {
     return (
@@ -152,20 +170,19 @@ export default function CustomerHub() {
   const downloadEstimate = async () => {
     if (!lead || !est) return;
     await downloadDocPdf({
-      kind: 'Estimate', number: lead.ref, date: lead.createdAt, validTill: addDays(lead.createdAt, s.quoteValidDays).toISOString(), title: `${est.summary} · ${tiers[est.tier].name}`,
+      kind: 'Estimate', number: lead.ref, date: lead.createdAt, validTill: addDays(lead.createdAt, s.quoteValidDays).toISOString(), title: est.custom ? est.summary : `${est.summary} · ${tiers[est.tier].name}`,
       customer: { name: lead.name, phone: lead.phone, email: lead.email, area: lead.area, address: lead.address },
       lines: est.lines.map((l, i) => ({ id: String(i), key: l.key, name: l.name, detail: l.detail, hsn: l.hsn, qty: l.qty, unit: l.unit, rate: l.rate, gst: l.gst, cost: 0, category: l.category })),
-      discount: est.discount, discountLabel: est.discountLabel, range: { low: est.low, high: est.high }, notes: est.notes, settings: s,
+      discount: est.discount, discountLabel: est.discountLabel, gstIncluded: est.gstIncluded, range: est.custom ? undefined : { low: est.low, high: est.high }, notes: est.notes, settings: s,
     });
   };
   const downloadQuote = async () => {
     if (!finalQuote) return;
     await downloadDocPdf({
       kind: 'Quotation', number: finalQuote.number, date: finalQuote.sentAt ?? finalQuote.createdAt, validTill: addDays(finalQuote.sentAt ?? finalQuote.createdAt, finalQuote.validDays).toISOString(),
-      title: finalQuote.title, customer: finalQuote.customer, lines: finalQuote.lines, discount: finalQuote.discount, notes: finalQuote.notes ? [finalQuote.notes] : [], payAmount: advance, settings: s,
+      title: finalQuote.title, customer: finalQuote.customer, lines: finalQuote.lines, discount: finalQuote.discount, gstIncluded: finalQuote.gstIncluded, notes: finalQuote.notes ? [finalQuote.notes] : [], payAmount: advance, settings: s,
     });
   };
-  const shareLink = `${siteUrl(s)}/?ref=${lead?.referralCode ?? ''}`;
 
   return (
     <div className="bg-mist-50 pb-20">
@@ -227,15 +244,15 @@ export default function CustomerHub() {
                   rows={[
                     ['Subtotal', formatINR2(qTotals.subtotal)],
                     ...(qTotals.discount > 0 ? ([['Discount', `-${formatINR(qTotals.discount)}`]] as [string, string][]) : []),
-                    ['CGST', formatINR2(qTotals.cgst)],
-                    ['SGST', formatINR2(qTotals.sgst)],
+                    [`CGST${finalQuote.gstIncluded ? ' (included)' : ''}`, formatINR2(qTotals.cgst)],
+                    [`SGST${finalQuote.gstIncluded ? ' (included)' : ''}`, formatINR2(qTotals.sgst)],
                     ...(qTotals.roundOff ? ([['Round off', `${qTotals.roundOff > 0 ? '+' : '-'}${formatINR2(Math.abs(qTotals.roundOff))}`]] as [string, string][]) : []),
                   ]}
                 />
                 {finalQuote.notes && <p className="mt-6 rounded-xl bg-mist-50 p-4 text-sm text-mist-700">{finalQuote.notes}</p>}
                 <div className="mt-6 flex flex-wrap gap-3">
                   {finalQuote.status !== 'accepted' && (
-                    <Button icon={<Check className="h-4 w-4" />} onClick={() => { state.acceptQuote(finalQuote.id); toast({ title: 'Quotation accepted', description: `${s.ownerName} will call to schedule the work.` }); }}>
+                    <Button icon={<Check className="h-4 w-4" />} onClick={() => attempt(acceptQuote(token, finalQuote.id), () => toast({ title: 'Quotation accepted', description: `${s.ownerName} will call to schedule the work.` }))}>
                       Accept quotation
                     </Button>
                   )}
@@ -257,12 +274,12 @@ export default function CustomerHub() {
                     <p className="eyebrow">{finalQuote ? 'Your original estimate' : 'Itemised estimate'}</p>
                     <h2 className="mt-1 text-2xl font-semibold text-ink-950">{est.summary}</h2>
                     <p className="mt-1 text-sm text-mist-500">
-                      {tiers[est.tier].name} option · {lead.input ? `${SIZE_LABELS[lead.input.property.type][lead.input.property.size]} · ` : ''}{lead.area}
+                      {optionName(est, tiers)} · {lead.input && !est.custom ? `${SIZE_LABELS[lead.input.property.type][lead.input.property.size]} · ` : ''}{lead.area}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-mist-500">Estimated range, incl. GST</p>
-                    <p className="text-3xl font-semibold tracking-[-0.035em] text-ink-950">{formatRange(est.low, est.high)}</p>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-mist-500">{est.custom ? 'Package total, incl. GST' : 'Estimated range, incl. GST'}</p>
+                    <p className="text-3xl font-semibold tracking-[-0.035em] text-ink-950">{estimatePrice(est)}</p>
                   </div>
                 </div>
                 {!finalQuote && (
@@ -276,7 +293,7 @@ export default function CustomerHub() {
                       rows={[
                         ['Subtotal', formatINR(est.subtotal)],
                         ...(est.discount > 0 ? ([[`Offer (${est.discountLabel?.split(':')[0] ?? 'code'})`, `-${formatINR(est.discount)}`]] as [string, string][]) : []),
-                        ['GST', formatINR(est.gst)],
+                        [est.gstIncluded ? 'GST (included)' : 'GST', formatINR(est.gst)],
                       ]}
                     />
                     <div className="mt-6 space-y-1.5">
@@ -287,7 +304,7 @@ export default function CustomerHub() {
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Button variant={finalQuote ? 'outline' : 'dark'} icon={<Download className="h-4 w-4" />} onClick={downloadEstimate}>Download estimate PDF</Button>
                   {!finalQuote && lead.input && (
-                    <ButtonLink to={`/estimate?service=${lead.service}`} state={{ input: lead.input, step: 2 }} variant="outline" icon={<PenLine className="h-4 w-4" />}>
+                    <ButtonLink to={lead.input.kit ? '/cctv-builder' : `/estimate?service=${lead.service}`} state={lead.input.kit ? { kit: lead.input.kit, area: lead.area } : { input: lead.input, step: 2 }} variant="outline" icon={<PenLine className="h-4 w-4" />}>
                       Change options
                     </ButtonLink>
                   )}
@@ -355,8 +372,8 @@ export default function CustomerHub() {
                 {visit?.status !== 'done' && (
                   <div className="mt-4">
                     {!visit && <p className="mb-4 text-sm text-mist-600">We measure, check the walls and confirm the final quotation. Pick a time that suits you.</p>}
-                    <SlotPicker current={visit ? { date: visit.date, slot: visit.slot } : undefined} onPick={(d, slot) => { state.bookVisit(lead.id, d, slot); toast({ title: visit ? 'Visit moved' : 'Site visit booked', description: `${formatDay(d)} at ${slot}` }); }} />
-                    {visit && <button type="button" onClick={() => state.cancelVisit(lead.id)} className="mt-3 w-full text-center text-sm font-semibold text-mist-500 hover:text-red-600">Cancel visit</button>}
+                    <SlotPicker current={visit ? { date: visit.date, slot: visit.slot } : undefined} token={token} onPick={(d, slot) => attempt(bookVisit(token, lead.id, d, slot), () => toast({ title: visit ? 'Visit moved' : 'Site visit booked', description: `${formatDay(d)} at ${slot}` }))} />
+                    {visit && <button type="button" onClick={() => attempt(cancelVisit(token, lead.id), () => toast({ title: 'Visit cancelled' }))} className="mt-3 w-full text-center text-sm font-semibold text-mist-500 hover:text-red-600">Cancel visit</button>}
                   </div>
                 )}
               </Card>
@@ -376,7 +393,7 @@ export default function CustomerHub() {
                     {finalQuote.paymentClaimedAt ? (
                       <p className="mt-3 text-center text-sm font-medium text-emerald-700">Thanks! We’ll confirm your payment shortly.</p>
                     ) : (
-                      <Button variant="outline" full className="mt-2" loading={paying} onClick={() => { setPaying(true); state.claimPayment(finalQuote.id, advance); toast({ title: 'Thanks!', description: 'We will confirm your payment shortly.' }); setPaying(false); }}>
+                      <Button variant="outline" full className="mt-2" loading={paying} onClick={() => { setPaying(true); attempt(claimPayment(token, finalQuote.id, advance), () => { setPaying(false); toast({ title: 'Thanks!', description: 'We will confirm your payment shortly.' }); }, () => setPaying(false)); }}>
                         I have paid
                       </Button>
                     )}
@@ -420,22 +437,7 @@ export default function CustomerHub() {
               </div>
             </Card>
 
-            {lead && (
-              <Card className="overflow-hidden">
-                <div className="bg-filament-x h-1" />
-                <div className="p-6">
-                  <div className="flex items-center gap-2"><Gift className="h-5 w-5 text-flame-500" /><h3 className="font-semibold text-ink-950">Refer a friend</h3></div>
-                  <p className="mt-2 text-sm text-mist-600">{s.referralReward}</p>
-                  <div className="mt-4 flex items-center justify-between rounded-xl border border-dashed border-flame-300 bg-flame-50 px-4 py-3">
-                    <span className="font-mono text-lg font-bold tracking-widest text-flame-700">{lead.referralCode}</span>
-                    <button type="button" onClick={async () => toast({ title: (await copyText(lead.referralCode)) ? 'Code copied' : 'Copy failed', description: lead.referralCode })} className="rounded-lg p-2 text-flame-700 hover:bg-flame-100" aria-label="Copy code"><Copy className="h-4 w-4" /></button>
-                  </div>
-                  <ButtonA className="mt-3" full variant="soft" href={`https://wa.me/?text=${encodeURIComponent(`I used ${s.businessName} for ${SERVICE_NAMES[service].toLowerCase()}. Get an instant estimate with my code ${lead.referralCode}: ${shareLink}`)}`} icon={<WhatsAppIcon className="h-4 w-4" />}>
-                    Share on WhatsApp
-                  </ButtonA>
-                </div>
-              </Card>
-            )}
+            {lead && <ReferralCard lead={lead} />}
 
             <p className="flex items-center justify-center gap-1.5 text-xs text-mist-400"><FileText className="h-3.5 w-3.5" />Private link. Only people you share it with can see it. <Link to="/privacy" className="underline">Privacy</Link></p>
           </div>

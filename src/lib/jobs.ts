@@ -32,11 +32,11 @@ export function checklistFor(service: ServiceId, done = false) {
   return CHECKLISTS[service].map((label) => ({ id: uid('ck_'), label, done }));
 }
 
-const DEVICE_PREFIXES = ['cam.', 'rec.', 'hdd.', 'monitor', 'ups.', 'inv.', 'bat.', 'alarm.panel', 'vdp.', 'acc.card', 'acc.finger', 'acc.face', 'boom.unit', 'flap.unit', 'epabx.small', 'epabx.medium', 'epabx.large', 'rccb'];
+const DEVICE_PREFIXES = ['cam.', 'rec.', 'dvr.', 'nvr.', 'poe.', 'hdd.', 'monitor', 'ups.', 'inv.', 'bat.', 'alarm.panel', 'vdp.', 'acc.card', 'acc.finger', 'acc.face', 'boom.unit', 'flap.unit', 'epabx.small', 'epabx.medium', 'epabx.large', 'rccb'];
 
 function warrantyFor(key = ''): number {
   if (key.startsWith('bat.')) return 36;
-  if (key.startsWith('cam.') || key.startsWith('rec.') || key.startsWith('hdd.') || key.startsWith('inv.')) return 24;
+  if (['cam.', 'rec.', 'dvr.', 'nvr.', 'hdd.', 'inv.'].some((p) => key.startsWith(p))) return 24;
   return 12;
 }
 

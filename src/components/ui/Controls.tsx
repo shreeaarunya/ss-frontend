@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Check, Minus, Plus } from 'lucide-react';
 import { cn, clamp } from '@/lib/utils';
 
@@ -19,6 +19,24 @@ export function Stepper({ value, onChange, min = 0, max = 99, step = 1, label, s
         <Plus className="h-4 w-4" />
       </button>
     </div>
+  );
+}
+
+/** A range slider with the chosen part filled in. Pair it with the value shown in text nearby. */
+export function Slider({ value, onChange, min, max, step = 1, label, valueText, className }: { value: number; onChange: (v: number) => void; min: number; max: number; step?: number; label: string; valueText?: string; className?: string }) {
+  return (
+    <input
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      aria-label={label}
+      aria-valuetext={valueText}
+      className={cn('slider', className)}
+      style={{ '--fill': `${((value - min) / Math.max(1, max - min)) * 100}%` } as CSSProperties}
+    />
   );
 }
 

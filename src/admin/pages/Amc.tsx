@@ -13,6 +13,7 @@ import { Drawer } from '@/components/ui/Overlay';
 import { Field, Input, Select } from '@/components/ui/Field';
 import { AreaPicker } from '@/components/ui/AreaPicker';
 import { DataTable, NumberInput, PageHeader, StatCard } from '../ui';
+import { sendsWhatsApp } from '@/store/sync';
 
 function status(a: AmcContract) {
   const d = daysUntil(a.end);
@@ -63,7 +64,7 @@ export default function Amc() {
             cell: (a) => (
               <div className="flex justify-end gap-1">
                 <Button size="sm" variant="ghost" icon={<CalendarCheck className="h-3.5 w-3.5" />} onClick={() => { state.logAmcVisit(a.id); toast({ title: 'Visit logged', description: 'Next visit date moved forward.' }); }}>Visit done</Button>
-                <Button size="sm" variant="ghost" icon={<BellRing className="h-3.5 w-3.5" />} onClick={() => { state.remindAmc(a.id); window.open(waLink(a.customer.phone, amcReminderText(a, state.settings)), '_blank', 'noopener'); }}>Remind</Button>
+                <Button size="sm" variant="ghost" icon={<BellRing className="h-3.5 w-3.5" />} onClick={() => { state.remindAmc(a.id); if (!sendsWhatsApp()) window.open(waLink(a.customer.phone, amcReminderText(a, state.settings)), '_blank', 'noopener'); }}>Remind</Button>
                 <Button size="sm" variant="soft" icon={<RefreshCw className="h-3.5 w-3.5" />} onClick={() => { state.renewAmc(a.id); toast({ title: `${a.number} renewed for a year` }); }}>Renew</Button>
               </div>
             ),

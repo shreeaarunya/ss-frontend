@@ -6,13 +6,21 @@ import { toast } from '@/store/ui';
 import { useTitle } from '@/lib/hooks';
 import { formatRange, uid } from '@/lib/utils';
 import { estimateAllTiers } from '@/lib/pricing/engine';
+import { DEFAULT_KIT_RULES, type KitRules } from '@/lib/pricing/kit';
 import { DEFAULT_PACKAGES } from '@/data/content';
 import { Button } from '@/components/ui/Button';
-import { Field, Input, Select, Textarea } from '@/components/ui/Field';
+import { Field, Input, Select, Switch, Textarea } from '@/components/ui/Field';
 import { NumberInput, PageHeader, Section } from '../ui';
 
 const SIZE_NAMES: Record<SizeId, string> = { s: 'Small', m: 'Medium', l: 'Large', xl: 'Extra large' };
 const SERVICES: ServiceId[] = ['cctv', 'electrical', 'security'];
+const KIT_RULES: [keyof KitRules, string, string][] = [
+  ['boxesPerCamera', 'Junction boxes', 'Per camera'],
+  ['bncPerCamera', 'BNC connectors', 'Per analog camera'],
+  ['dcPerCamera', 'DC connectors', 'Per analog camera'],
+  ['rj45PerCamera', 'RJ45 connectors', 'Per IP camera'],
+  ['spikeGuards', 'Spike guards', 'Per system'],
+];
 
 export default function EstimatorSettings() {
   useTitle('Estimator settings');
@@ -21,6 +29,7 @@ export default function EstimatorSettings() {
   const [areas, setAreas] = useState<Area[]>(() => structuredClone(state.areas));
   const dirty = JSON.stringify(cfg) !== JSON.stringify(state.estimator) || JSON.stringify(areas) !== JSON.stringify(state.areas);
   const set = (p: Partial<EstimatorConfig>) => setCfg({ ...cfg, ...p });
+  const kit = cfg.kit ?? DEFAULT_KIT_RULES;
   const sample = useMemo(() => {
     const ctx = { items: state.priceItems, config: cfg, areas, coupons: state.coupons };
     // One sample job per service: a 4-camera house, an inverter, a smart door pack.
@@ -49,6 +58,19 @@ export default function EstimatorSettings() {
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Range" htmlFor="es-r"><NumberInput id="es-r" suffix="± %" value={cfg.rangePercent} onChange={(v) => set({ rangePercent: Math.max(0, v) })} /></Field>
               <Field label="Site visit fee" htmlFor="es-v" hint="0 means free."><NumberInput id="es-v" prefix="₹" value={cfg.siteVisitFee} onChange={(v) => set({ siteVisitFee: Math.max(0, v) })} /></Field>
+            </div>
+          </Section>
+
+          <Section title="GST" description="Decides how the rates in your price list are read.">
+            <Switch checked={!!cfg.pricesIncludeGst} onChange={(v) => set({ pricesIncludeGst: v })} label="My rates already include GST" description={cfg.pricesIncludeGst ? 'Customers pay exactly the rate in the price list. The GST inside it is shown for their records.' : 'GST is added on top of every rate.'} />
+            <p className="mt-3 text-[13px] text-mist-500">New estimates and quotations follow this. Quotations you already made keep their own setting.</p>
+          </Section>
+
+          <Section title="CCTV package builder" description="How many of each accessory the builder adds for the customer’s cameras. They can still change the quantities.">
+            <div className="grid gap-4 sm:grid-cols-3">
+              {KIT_RULES.map(([key, label, hint]) => (
+                <Field key={key} label={label} hint={hint} htmlFor={`es-k-${key}`}><NumberInput id={`es-k-${key}`} value={kit[key]} onChange={(v) => set({ kit: { ...kit, [key]: Math.max(0, Math.round(v)) } })} /></Field>
+              ))}
             </div>
           </Section>
 

@@ -8,6 +8,7 @@ import { ThemeVars } from '@/components/layout/ThemeVars';
 import Home from '@/pages/Home';
 import ServicePage from '@/pages/ServicePage';
 import EstimatePage from '@/pages/EstimatePage';
+import CctvBuilderPage from '@/pages/CctvBuilderPage';
 import PackagesPage from '@/pages/PackagesPage';
 import ProjectsPage from '@/pages/ProjectsPage';
 import AboutPage from '@/pages/AboutPage';
@@ -16,6 +17,7 @@ import FaqPage from '@/pages/FaqPage';
 import SupportPage from '@/pages/SupportPage';
 import BusinessPage from '@/pages/BusinessPage';
 import CustomerHub from '@/pages/CustomerHub';
+import ReferPage from '@/pages/ReferPage';
 import LegalPage from '@/pages/LegalPage';
 import NotFound from '@/pages/NotFound';
 
@@ -38,6 +40,7 @@ const Stock = lazy(() => import('@/admin/pages/Stock'));
 const PriceList = lazy(() => import('@/admin/pages/PriceList'));
 const EstimatorSettings = lazy(() => import('@/admin/pages/EstimatorSettings'));
 const PackagesAdmin = lazy(() => import('@/admin/pages/PackagesAdmin'));
+const ReferralsAdmin = lazy(() => import('@/admin/pages/ReferralsAdmin'));
 const WebsiteAdmin = lazy(() => import('@/admin/pages/WebsiteAdmin'));
 const PromotionsAdmin = lazy(() => import('@/admin/pages/PromotionsAdmin'));
 const MediaLibrary = lazy(() => import('@/admin/pages/MediaLibrary'));
@@ -63,6 +66,7 @@ const router = createBrowserRouter([
       { path: '/', element: <Home /> },
       { path: '/services/:service', element: <ServicePage /> },
       { path: '/estimate', element: <EstimatePage /> },
+      { path: '/cctv-builder', element: <CctvBuilderPage /> },
       { path: '/offers', element: <PackagesPage /> },
       { path: '/packages', element: <Navigate to="/offers" replace /> },
       { path: '/work', element: <ProjectsPage /> },
@@ -73,6 +77,8 @@ const router = createBrowserRouter([
       { path: '/support', element: <SupportPage /> },
       { path: '/business', element: <BusinessPage /> },
       { path: '/q/:token', element: <CustomerHub /> },
+      { path: '/refer', element: <ReferPage /> },
+      { path: '/r/:code', element: <ReferPage /> },
       { path: '/privacy', element: <LegalPage kind="privacy" /> },
       { path: '/terms', element: <LegalPage kind="terms" /> },
       { path: '*', element: <NotFound /> },
@@ -101,6 +107,7 @@ const router = createBrowserRouter([
       { path: 'prices', element: <L><PriceList /></L> },
       { path: 'estimator', element: <L><EstimatorSettings /></L> },
       { path: 'packages', element: <L><PackagesAdmin /></L> },
+      { path: 'referrals', element: <L><ReferralsAdmin /></L> },
       { path: 'website', element: <L><WebsiteAdmin /></L> },
       { path: 'content', element: <Navigate to="/admin/website" replace /> },
       { path: 'promotions', element: <L><PromotionsAdmin /></L> },

@@ -9,12 +9,14 @@ import { estimate } from '@/lib/pricing/engine';
 import { defaultInput } from '@/lib/pricing/defaults';
 import { breakdown } from '@/lib/quote';
 import { HOW_IT_WORKS, SERVICES } from '@/data/content';
-import { PHOTOS } from '@/data/photos';
+import { PHOTOS, WORK } from '@/data/photos';
+import { homeSections } from '@/data/site';
 import { ArrowLink, ButtonA, ButtonLink } from '@/components/ui/Button';
 import { Media } from '@/components/ui/Media';
 import { WhatsAppIcon } from '@/components/brand/Brand';
 import { PortraitPlaceholder, SoftBackdrop } from '@/components/brand/Art';
 import { PromoCarousel, useLivePromos } from '@/components/site/Promo';
+import { BuilderBand } from '@/components/site/BuilderBand';
 import { CountUp, CtaBand, FaqList, Marquee, PackageCard, ProjectCard, ProjectLightbox, QuickEstimate, Reveal, TestimonialCard } from '@/components/site/SiteBits';
 import { SectionHeading } from '@/components/layout/SiteLayout';
 
@@ -256,6 +258,14 @@ function WorkSection() {
   );
 }
 
+function BuilderSection() {
+  return (
+    <section className="container-wide pb-20 sm:pb-28">
+      <BuilderBand image={WORK.cableRoofline} />
+    </section>
+  );
+}
+
 const STEP_ICONS = [ClipboardList, IndianRupee, CalendarCheck, Wrench];
 
 function ProcessSection() {
@@ -391,6 +401,7 @@ function FaqSection() {
 
 const SECTION: Record<HomeSectionId, () => ReactNode> = {
   estimate: () => <EstimateSection />,
+  builder: () => <BuilderSection />,
   services: () => <ServicesSection />,
   story: () => <StorySection />,
   work: () => <WorkSection />,
@@ -415,7 +426,7 @@ export default function Home() {
           <PromoCarousel promos={promos} />
         </section>
       )}
-      {sections.filter((s) => s.visible && SECTION[s.id]).map((s) => <Fragment key={s.id}>{SECTION[s.id]()}</Fragment>)}
+      {homeSections(sections).filter((s) => s.visible && SECTION[s.id]).map((s) => <Fragment key={s.id}>{SECTION[s.id]()}</Fragment>)}
     </>
   );
 }

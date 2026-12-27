@@ -10,6 +10,7 @@ import { URGENT_ISSUES } from '@/data/content';
 import { useDB } from '@/store/db';
 import { useUI } from '@/store/ui';
 import { getSource } from '@/lib/source';
+import { attempt, submitEnquiry } from '@/lib/actions';
 import { normalizePhone, telHref, waLink } from '@/lib/utils';
 import type { Lead } from '@/types';
 
@@ -19,7 +20,6 @@ export function HelpNowDialog() {
   const setOpen = useUI((s) => s.setHelpOpen);
   const settings = useDB((s) => s.settings);
   const areas = useDB((s) => s.areas);
-  const submit = useDB((s) => s.submitEnquiry);
   const [issue, setIssue] = useState(URGENT_ISSUES[0]);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -41,9 +41,10 @@ export function HelpNowDialog() {
     setErrors(e);
     if (Object.keys(e).length) return;
     const service = /CCTV|Camera/i.test(issue) ? 'cctv' : /Alarm|access/i.test(issue) ? 'security' : 'electrical';
-    const lead = submit({ kind: 'urgent', service, area, source: getSource(), contact: { name, phone: normalizePhone(phone)!, message: `${issue}${details ? `: ${details}` : ''}` } });
-    setDone(lead);
-    setName(''); setPhone(''); setDetails('');
+    attempt(submitEnquiry({ kind: 'urgent', service, area, source: getSource(), contact: { name, phone: normalizePhone(phone)!, message: `${issue}${details ? `: ${details}` : ''}` } }), (lead) => {
+      setDone(lead);
+      setName(''); setPhone(''); setDetails('');
+    });
   };
 
   return (

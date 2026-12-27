@@ -5,6 +5,8 @@ import type { ServiceId, Ticket } from '@/types';
 import { useDB } from '@/store/db';
 import { toast } from '@/store/ui';
 import { useTitle } from '@/lib/hooks';
+import { PREVIEW } from '@/lib/config';
+import { attempt, findTicket, raiseTicket } from '@/lib/actions';
 import { formatDateTime, normalizePhone, readImageFile } from '@/lib/utils';
 import { SUPPORT_CATEGORIES } from '@/data/content';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
@@ -41,7 +43,7 @@ export default function SupportPage() {
   const [params] = useSearchParams();
   const areas = useDB((s) => s.areas);
   const tickets = useDB((s) => s.tickets);
-  const raise = useDB((s) => s.raiseTicket);
+  const [sending, setSending] = useState(false);
   const [tab, setTab] = useState<'raise' | 'track'>(params.get('ticket') ? 'track' : 'raise');
   const [f, setF] = useState({ name: '', phone: params.get('phone') ?? '', area: '', service: 'cctv' as ServiceId, category: SUPPORT_CATEGORIES[0], description: '', reference: '' });
   const [photo, setPhoto] = useState<string>('');
@@ -58,12 +60,19 @@ export default function SupportPage() {
     if (f.description.trim().length < 8) e.description = 'Describe the problem in a sentence or two.';
     setErrors(e);
     if (Object.keys(e).length) return;
-    setCreated(raise({ ...f, phone: normalizePhone(f.phone)!, photo: photo || undefined, reference: f.reference || undefined }));
+    setSending(true);
+    attempt(raiseTicket({ ...f, phone: normalizePhone(f.phone)!, photo: photo || undefined, reference: f.reference || undefined }), (t) => { setSending(false); setCreated(t); }, () => setSending(false));
   };
 
   const find = () => {
     const n = track.number.trim().toUpperCase();
     const p = normalizePhone(track.phone);
+    if (!PREVIEW) {
+      // The server needs the number the request was raised with, so nobody can look up other people's requests.
+      if (!p) return toast({ tone: 'warning', title: 'Enter the mobile number you used for the request' });
+      findTicket(n, p).then(setFound).catch(() => setFound(null));
+      return;
+    }
     setFound(tickets.find((t) => t.number.toUpperCase() === n && (!p || normalizePhone(t.customer.phone) === p)) ?? null);
   };
 
@@ -113,7 +122,7 @@ export default function SupportPage() {
                   )}
                 </div>
               </div>
-              <Button className="mt-6" size="lg" icon={<LifeBuoy className="h-4 w-4" />} onClick={submit}>Raise request</Button>
+              <Button className="mt-6" size="lg" icon={<LifeBuoy className="h-4 w-4" />} loading={sending} onClick={submit}>Raise request</Button>
             </div>
           ))}
           {tab === 'track' && (

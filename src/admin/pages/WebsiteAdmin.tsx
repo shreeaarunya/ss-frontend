@@ -7,7 +7,7 @@ import { toast } from '@/store/ui';
 import { useTitle } from '@/lib/hooks';
 import { cn, dayKey, uid } from '@/lib/utils';
 import { PROPERTY_TYPES, SERVICE_NAMES } from '@/lib/pricing/defaults';
-import { ACCENTS, DEFAULT_SITE, HOME_SECTIONS } from '@/data/site';
+import { ACCENTS, DEFAULT_SITE, HOME_SECTIONS, homeSections } from '@/data/site';
 import { Tabs } from '@/components/ui/Controls';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Feedback';
@@ -91,7 +91,8 @@ function Rows<T>({ items, onChange, render, blank, addLabel }: { items: T[]; onC
 // ---- home --------------------------------------------------------------------------
 
 function HomeTab() {
-  const { draft: d, setDraft, dirty, save, discard } = useDraft('home');
+  const { draft, setDraft, dirty, save, discard } = useDraft('home');
+  const d = { ...draft, sections: homeSections(draft.sections) };
   const set = (p: Partial<SiteContent['home']>) => setDraft({ ...d, ...p });
   const moveSection = (i: number, dir: number) => {
     const next = [...d.sections];

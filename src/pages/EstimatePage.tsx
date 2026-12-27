@@ -10,13 +10,15 @@ import {
 } from '@/lib/pricing/defaults';
 import { usePricing, useTitle } from '@/lib/hooks';
 import { getReferral, getSource } from '@/lib/source';
+import { withWelcomeOffer } from '@/lib/referrals';
+import { lookupReferral, submitEstimate, type ReferralLookup } from '@/lib/actions';
 import { cn, formatINR, formatNumber, normalizePhone, sum } from '@/lib/utils';
 import { useDB, type ContactInput } from '@/store/db';
 import { toast } from '@/store/ui';
 import { SERVICES } from '@/data/content';
 import { Button } from '@/components/ui/Button';
 import { Checkbox, Field, Input, Textarea } from '@/components/ui/Field';
-import { OptionCard, Segmented, Stepper } from '@/components/ui/Controls';
+import { OptionCard, Segmented, Slider, Stepper } from '@/components/ui/Controls';
 import { AnimatedINR, Badge } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Overlay';
 import { AreaPicker } from '@/components/ui/AreaPicker';
@@ -34,7 +36,6 @@ export default function EstimatePage() {
   const tiers = useDB((s) => s.estimator.tiers);
   const areas = useDB((s) => s.areas);
   const coupons = useDB((s) => s.coupons);
-  const submitEstimate = useDB((s) => s.submitEstimate);
   const loc = useLocation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -60,13 +61,29 @@ export default function EstimatePage() {
   const [pointsTouched, setPointsTouched] = useState(!!preset?.input);
   const [contact, setContact] = useState<ContactInput & { consent: boolean }>({ name: '', phone: '', email: '', address: '', message: '', consent: false });
   const [referral, setReferral] = useState(getReferral());
+  const program = useDB((s) => s.settings.referral);
+  const [referralInfo, setReferralInfo] = useState<ReferralLookup | null>(null);
+  useEffect(() => {
+    const code = referral.trim();
+    if (!code) {
+      setReferralInfo(null);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      lookupReferral(code).then((r) => { if (live) setReferralInfo(r); }).catch(() => { if (live) setReferralInfo({ valid: false }); });
+    }, 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [referral]);
   const [couponText, setCouponText] = useState(input.coupon ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sheet, setSheet] = useState(false);
   const [sending, setSending] = useState(false);
   const packageName = preset?.packageName;
 
-  const all = useMemo(() => estimateAllTiers(input, ctx), [input, ctx]);
+  // A friend's referral code adds the welcome offer, unless the visitor's own code saves more.
+  const offer = useMemo(() => withWelcomeOffer(input, ctx, program, !!referralInfo?.valid), [input, ctx, program, referralInfo]);
+  const all = useMemo(() => estimateAllTiers(offer.input, offer.ctx), [offer]);
   const current = all[input.tier];
 
   const update: Update = (fn) =>
@@ -122,9 +139,15 @@ export default function EstimatePage() {
     setErrors(e);
     if (Object.keys(e).length) return;
     setSending(true);
-    const lead = submitEstimate({ input, contact: { ...contact, phone: phone! }, source: getSource(), referral: referral || undefined, kind: packageName ? 'package' : 'estimate', packageName });
-    toast({ title: 'Your estimate is ready', description: `Reference ${lead.ref}` });
-    navigate(`/q/${lead.token}?new=1`);
+    submitEstimate({ input, contact: { ...contact, phone: phone! }, source: getSource(), referral: referral || undefined, kind: packageName ? 'package' : 'estimate', packageName })
+      .then((lead) => {
+        toast({ title: 'Your estimate is ready', description: `Reference ${lead.ref}` });
+        navigate(`/q/${lead.token}?new=1`);
+      })
+      .catch((err: Error) => {
+        setSending(false);
+        toast({ tone: 'error', title: 'Your estimate was not sent', description: err.message });
+      });
   };
 
   const primary =
@@ -167,7 +190,7 @@ export default function EstimatePage() {
                   />
                 )}
                 {step === 3 && <StepOptions input={input} all={all} tiers={tiers} update={update} couponText={couponText} setCouponText={setCouponText} applyCoupon={applyCoupon} couponError={errors.coupon} />}
-                {step === 4 && <StepContact contact={contact} setContact={setContact} referral={referral} setReferral={setReferral} errors={errors} />}
+                {step === 4 && <StepContact contact={contact} setContact={setContact} referral={referral} setReferral={setReferral} referralInfo={referralInfo} errors={errors} />}
               </motion.div>
             </AnimatePresence>
             <div className="mt-10 hidden items-center justify-between border-t border-black/[0.06] pt-6 sm:flex">
@@ -336,6 +359,10 @@ function StepRequirements({ input, update, tierName, bitrate, autoRun, onCams, o
     return (
       <>
         <StepTitle title="How many cameras?" text="Cover every entrance, the parking, and anywhere valuables are kept." />
+        <Link to="/cctv-builder" className="group mb-5 flex items-center justify-between gap-4 rounded-2xl bg-flame-50 px-4 py-3.5 text-sm ring-1 ring-flame-200 transition hover:bg-flame-100">
+          <span><span className="font-semibold text-ink-950">Know exactly what you want?</span> <span className="text-ink-600">Pick the system, resolution, recorder and every accessory yourself.</span></span>
+          <ArrowRight className="h-4 w-4 shrink-0 text-flame-700 transition group-hover:translate-x-0.5" />
+        </Link>
         <div className="grid gap-3 sm:grid-cols-2">
           <CounterRow title="Indoor cameras" hint="Domes for rooms, halls and counters" value={c.indoor} onChange={(v) => { onCams(); update((d) => { d.cctv.indoor = v; }); }} />
           <CounterRow title="Outdoor cameras" hint="Weatherproof, for gates and parking" value={c.outdoor} onChange={(v) => { onCams(); update((d) => { d.cctv.outdoor = v; }); }} />
@@ -371,15 +398,13 @@ function StepRequirements({ input, update, tierName, bitrate, autoRun, onCams, o
                   </div>
                   <span className="shrink-0 rounded-full bg-mist-100 px-3 py-1 text-sm font-semibold tabular-nums">{(c.cableRun ?? 0) > 0 ? c.cableRun : autoRun} m</span>
                 </div>
-                <input
-                  type="range"
+                <Slider
+                  className="mt-2"
                   min={5}
                   max={80}
-                  step={1}
-                  value={(c.cableRun ?? 0) > 0 ? c.cableRun : autoRun}
-                  onChange={(e) => update((d) => { d.cctv.cableRun = Number(e.target.value); })}
-                  className="mt-4 w-full accent-flame-500"
-                  aria-label="Average cable per camera in metres"
+                  value={(c.cableRun ?? 0) > 0 ? c.cableRun! : autoRun}
+                  onChange={(v) => update((d) => { d.cctv.cableRun = v; })}
+                  label="Average cable per camera in metres"
                 />
                 {(c.cableRun ?? 0) > 0 && (
                   <button type="button" onClick={() => update((d) => { d.cctv.cableRun = 0; })} className="mt-1 text-[13px] font-medium text-flame-600 hover:underline">Use our estimate again</button>
@@ -592,7 +617,7 @@ function StepOptions({ input, all, tiers, update, couponText, setCouponText, app
   );
 }
 
-function StepContact({ contact, setContact, referral, setReferral, errors }: { contact: ContactInput & { consent: boolean }; setContact: (c: ContactInput & { consent: boolean }) => void; referral: string; setReferral: (v: string) => void; errors: Record<string, string> }) {
+function StepContact({ contact, setContact, referral, setReferral, referralInfo, errors }: { contact: ContactInput & { consent: boolean }; setContact: (c: ContactInput & { consent: boolean }) => void; referral: string; setReferral: (v: string) => void; referralInfo: ReferralLookup | null; errors: Record<string, string> }) {
   const set = (patch: Partial<ContactInput & { consent: boolean }>) => setContact({ ...contact, ...patch });
   const owner = useDB((s) => s.settings.ownerName);
   return (
@@ -614,7 +639,13 @@ function StepContact({ contact, setContact, referral, setReferral, errors }: { c
         <Field className="sm:col-span-2" label="Anything else we should know?" htmlFor="c-msg" optional>
           <Textarea id="c-msg" rows={3} value={contact.message} onChange={(e) => set({ message: e.target.value })} placeholder="Best time to call, access to the site, existing equipment…" />
         </Field>
-        <Field label="Referral code" htmlFor="c-ref" optional hint="From a friend who used us before.">
+        <Field
+          label="Referral code"
+          htmlFor="c-ref"
+          optional
+          hint={referralInfo?.valid ? <span className="font-medium text-emerald-700">{referralInfo.name}’s code: {referralInfo.offer} off is in your price.</span> : 'From a friend who used us before.'}
+          error={referral.trim() && referralInfo && !referralInfo.valid ? 'We could not find that code. Check it with your friend.' : undefined}
+        >
           <Input id="c-ref" value={referral} onChange={(e) => setReferral(e.target.value.toUpperCase())} />
         </Field>
       </div>
@@ -726,7 +757,7 @@ export function Summary({ input, result, tier, bare }: { input: EstimateInput; r
           <dl className="mt-4 space-y-1.5 border-t border-black/[0.06] pt-4 text-[13px]">
             <div className="flex justify-between text-mist-600"><dt>Subtotal</dt><dd className="tabular-nums">{formatINR(result.subtotal)}</dd></div>
             {result.discount > 0 && <div className="flex justify-between text-emerald-700"><dt>{result.discountLabel?.split(':')[0] ?? 'Discount'}</dt><dd className="tabular-nums">-{formatINR(result.discount)}</dd></div>}
-            <div className="flex justify-between text-mist-600"><dt>GST</dt><dd className="tabular-nums">{formatINR(result.gst)}</dd></div>
+            <div className="flex justify-between text-mist-600"><dt>{result.gstIncluded ? 'GST (included)' : 'GST'}</dt><dd className="tabular-nums">{formatINR(result.gst)}</dd></div>
             <div className="flex justify-between pt-1 text-[15px] font-semibold text-ink-950"><dt>Estimated total</dt><dd className="tabular-nums">{formatINR(result.total)}</dd></div>
           </dl>
         )}
@@ -744,7 +775,7 @@ export function Summary({ input, result, tier, bare }: { input: EstimateInput; r
             ))}
           </div>
         )}
-        <p className="mt-5 border-t border-black/[0.06] pt-4 text-xs text-mist-400">{SERVICE_NAMES[input.service]} · sample rates in this preview</p>
+        <p className="mt-5 border-t border-black/[0.06] pt-4 text-xs text-mist-400">{SERVICE_NAMES[input.service]} · priced from our current rates</p>
       </div>
     </div>
   );

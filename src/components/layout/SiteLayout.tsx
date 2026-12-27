@@ -16,6 +16,7 @@ import { cn, telHref, waLink } from '@/lib/utils';
 import { PREVIEW } from '@/lib/config';
 
 const NAV = [
+  { to: '/cctv-builder', label: 'CCTV builder' },
   { to: '/work', label: 'Our work' },
   { to: '/offers', label: 'Offers' },
   { to: '/about', label: 'About' },
@@ -25,9 +26,12 @@ const NAV = [
 function PreviewPill() {
   const hidden = useUI((s) => s.bannerHidden);
   const hide = useUI((s) => s.hideBanner);
+  const { pathname } = useLocation();
   if (hidden) return null;
+  // On phones these pages keep a price bar at the bottom of the screen.
+  const priceBar = ['/estimate', '/cctv-builder'].some((p) => pathname.startsWith(p));
   return (
-    <div className="no-print fixed bottom-5 left-5 z-40 flex items-center gap-2 rounded-full bg-white/90 py-1.5 pl-3 pr-1.5 text-[12px] text-ink-700 shadow-float ring-1 ring-ink-900/10 backdrop-blur">
+    <div className={cn('no-print fixed bottom-5 left-5 z-40 items-center', priceBar ? 'hidden lg:flex' : 'flex', 'gap-2 rounded-full bg-white/90 py-1.5 pl-3 pr-1.5 text-[12px] text-ink-700 shadow-float ring-1 ring-ink-900/10 backdrop-blur')}>
       <span className="h-1.5 w-1.5 rounded-full bg-flame-500" />
       <span className="hidden sm:inline">Preview with sample data</span>
       <span className="sm:hidden">Preview</span>
@@ -65,6 +69,7 @@ function ServicesFlyout({ onClose }: { onClose: () => void }) {
           <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-ink-400">Quick links</p>
           {[
             ['/estimate', 'Get an instant price'],
+            ['/cctv-builder', 'Build your CCTV system'],
             ['/offers', 'Packages and offers'],
             ['/support', 'Raise a service request'],
             ['/business', 'Schools, offices and hotels'],
@@ -134,13 +139,13 @@ function SiteHeader() {
     return () => window.removeEventListener('scroll', on);
   }, []);
 
-  const link = (active: boolean) => cn('rounded-full px-3.5 py-2 text-[14px] font-medium transition', active ? 'bg-ink-900/[0.06] text-ink-950' : 'text-ink-600 hover:bg-ink-900/[0.04] hover:text-ink-950');
+  const link = (active: boolean) => cn('whitespace-nowrap rounded-full px-2.5 py-2 text-[14px] xl:px-3.5 font-medium transition', active ? 'bg-ink-900/[0.06] text-ink-950' : 'text-ink-600 hover:bg-ink-900/[0.04] hover:text-ink-950');
 
   return (
     <header ref={headerRef} className={cn('sticky top-0 z-50 border-b transition-[background-color,border-color,box-shadow] duration-300', scrolled || mobile || flyout ? 'glass-light border-ink-900/[0.07]' : 'border-transparent bg-mist-50')}>
-      <div className="container-wide flex h-16 items-center justify-between gap-6">
+      <div className="container-wide flex h-16 items-center justify-between gap-4 whitespace-nowrap xl:gap-6">
         <Logo compact />
-        <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
+        <nav className="hidden items-center gap-0.5 lg:flex xl:gap-1" aria-label="Main">
           <button type="button" onMouseEnter={() => setFlyout(true)} onClick={() => setFlyout((f) => !f)} aria-expanded={flyout} className={cn(link(loc.pathname.startsWith('/services') || flyout), 'inline-flex items-center gap-1')}>
             Services <ChevronDown className={cn('h-3.5 w-3.5 transition', flyout && 'rotate-180')} />
           </button>
@@ -229,7 +234,7 @@ function SiteFooter() {
             </div>
           </div>
           {col('Services', [...SERVICES.map((sv) => [`/services/${sv.id}`, sv.name] as [string, string]), ['/business', 'For businesses']])}
-          {col('Explore', [['/work', 'Our work'], ['/offers', 'Offers and packages'], ['/about', 'Our story'], ['/estimate', 'Instant price']])}
+          {col('Explore', [['/work', 'Our work'], ['/offers', 'Offers and packages'], ['/about', 'Our story'], ['/estimate', 'Instant price'], ['/cctv-builder', 'CCTV package builder']])}
           {col('Help', [['/support', 'Service request'], ['/faq', 'FAQ'], ['/contact', 'Contact'], ['/privacy', 'Privacy'], ['/terms', 'Terms']])}
           <div>
             <p className="text-[13px] font-semibold text-white">Talk to us</p>
@@ -237,7 +242,7 @@ function SiteFooter() {
               <li><a href={telHref(s.phone)} className="inline-flex items-center gap-2 hover:text-white"><Phone className="h-4 w-4 text-flame-300" />{s.phone}</a></li>
               <li><a href={`mailto:${s.email}`} className="inline-flex items-center gap-2 break-all hover:text-white"><Mail className="h-4 w-4 shrink-0 text-flame-300" />{s.email}</a></li>
               <li>{s.hours}</li>
-              <li>{s.address}</li>
+              <li>{s.address.split(',').slice(-2).join(',').trim()}</li>
             </ul>
           </div>
         </div>
@@ -253,7 +258,7 @@ function SiteFooter() {
 function WhatsAppFab() {
   const s = useDB((st) => st.settings);
   const loc = useLocation();
-  if (loc.pathname.startsWith('/estimate') || loc.pathname.startsWith('/q/')) return null;
+  if (['/estimate', '/cctv-builder', '/q/'].some((p) => loc.pathname.startsWith(p))) return null;
   return (
     <a
       href={waLink(s.whatsapp, 'Hi Sutar Solutions, I would like help with ')}

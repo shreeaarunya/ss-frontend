@@ -4,6 +4,7 @@ import { LogOut, Plus, RotateCcw, Save, Send, Trash, X } from 'lucide-react';
 import type { Settings, TeamMember } from '@/types';
 import { useDB } from '@/store/db';
 import { toast, useUI } from '@/store/ui';
+import { PREVIEW } from '@/lib/config';
 import { useTitle } from '@/lib/hooks';
 import { normalizePhone, uid } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
@@ -138,9 +139,9 @@ export default function SettingsPage() {
           </div>
         </Section>
 
-        <Section title="Preview data" description="Everything here is sample data stored in this browser, so you can try every feature safely." className="xl:col-span-2">
+        <Section title={PREVIEW ? 'Preview data' : 'Account'} description={PREVIEW ? 'Everything here is sample data stored in this browser, so you can try every feature safely.' : 'Your data is saved on the server and is the same on every device you sign in on.'} className="xl:col-span-2">
           <div className="flex flex-wrap gap-3">
-            <Button variant="outline" icon={<RotateCcw className="h-4 w-4" />} onClick={() => setConfirmReset(true)}>Reset sample data</Button>
+            {PREVIEW && <Button variant="outline" icon={<RotateCcw className="h-4 w-4" />} onClick={() => setConfirmReset(true)}>Reset sample data</Button>}
             <Button variant="ghost" icon={<LogOut className="h-4 w-4" />} onClick={() => { signOut(); navigate('/admin/login'); }}>Sign out</Button>
           </div>
         </Section>
