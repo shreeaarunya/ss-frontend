@@ -3,16 +3,19 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, CalendarCheck, ChevronRight, IndianRupee, Inbox, Percent, Plus, Send, TrendingUp, Wrench } from 'lucide-react';
 import type { LeadSource, ServiceId } from '@/types';
 import { useDB } from '@/store/db';
+import { emailFirst, useFeatures } from '@/store/features';
 import { toast } from '@/store/ui';
 import { useTitle } from '@/lib/hooks';
-import { addDays, cn, dayKey, formatClock, formatDay, formatPhone, greeting, normalizePhone, timeAgo } from '@/lib/utils';
+import { addDays, cn, dayKey, formatClock, formatDay, formatPhone, greeting, isEmail, normalizePhone, timeAgo } from '@/lib/utils';
 import { attentionItems, conversionRate, funnel, leadValue, pipelineValue, summaryNumbers, weeklyEnquiries, wonInDays, SOURCE_LABELS } from '@/lib/insights';
-import { dailySummaryText } from '@/lib/messages';
+import { dailySummaryNotice } from '@/lib/messages';
 import { SERVICE_SHORT } from '@/lib/pricing/defaults';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Overlay';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { AreaPicker } from '@/components/ui/AreaPicker';
+import { PREVIEW } from '@/lib/config';
+import { LaunchChecklist } from '../LaunchChecklist';
 import { BarChart, Funnel, inr, Sparkline } from '../charts';
 import { ContactIcons, DataTable, LEAD_STATUS, PageHeader, Section, StatCard, StatusBadge } from '../ui';
 
@@ -22,11 +25,13 @@ export function AddEnquiryModal({ open, onClose }: { open: boolean; onClose: () 
   const areas = useDB((s) => s.areas);
   const add = useDB((s) => s.addManualLead);
   const nav = useNavigate();
-  const [f, setF] = useState({ name: '', phone: '', area: '', service: 'cctv' as ServiceId, source: 'phone' as LeadSource, message: '' });
+  const byEmail = emailFirst(useFeatures());
+  const [f, setF] = useState({ name: '', phone: '', email: '', area: '', service: 'cctv' as ServiceId, source: 'phone' as LeadSource, message: '' });
   const [err, setErr] = useState('');
   const save = () => {
     const phone = normalizePhone(f.phone);
     if (!f.name.trim() || !phone || !f.area) return setErr('Name, a 10-digit mobile number and area are needed.');
+    if (f.email.trim() && !isEmail(f.email)) return setErr('Check the email address.');
     const lead = add({ ...f, phone });
     onClose();
     toast({ title: 'Enquiry added', description: lead.ref });
@@ -39,10 +44,11 @@ export function AddEnquiryModal({ open, onClose }: { open: boolean; onClose: () 
         <Field label="Mobile" htmlFor="ae-p"><Input id="ae-p" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         <Field label="Service" htmlFor="ae-s"><Select id="ae-s" value={f.service} onChange={(e) => setF({ ...f, service: e.target.value as ServiceId })} options={[{ value: 'cctv', label: 'CCTV' }, { value: 'electrical', label: 'Electrical' }, { value: 'security', label: 'Security' }]} /></Field>
         <Field label="Came from" htmlFor="ae-src"><Select id="ae-src" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value as LeadSource })} options={(['phone', 'walk-in', 'whatsapp', 'instagram', 'referral', 'google', 'facebook'] as LeadSource[]).map((s) => ({ value: s, label: SOURCE_LABELS[s] }))} /></Field>
-        <Field className="sm:col-span-2" label="Area" htmlFor="ae-a"><AreaPicker id="ae-a" areas={areas} value={f.area} onChange={(v) => setF({ ...f, area: v })} /></Field>
+        <Field label="Email" htmlFor="ae-e" optional hint={byEmail ? 'Their quotation and updates go here.' : undefined}><Input id="ae-e" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        <Field label="Area" htmlFor="ae-a"><AreaPicker id="ae-a" areas={areas} value={f.area} onChange={(v) => setF({ ...f, area: v })} /></Field>
         <Field className="sm:col-span-2" label="Notes" htmlFor="ae-m" optional><Textarea id="ae-m" rows={3} value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></Field>
       </div>
-      {err && <p className="mt-3 text-sm font-medium text-red-600">{err}</p>}
+      {err && <p className="mt-3 text-[15px] sm:text-sm font-medium text-red-600">{err}</p>}
     </Modal>
   );
 }
@@ -72,7 +78,7 @@ export default function Dashboard() {
   const won = wonInDays(state, 30, now);
   const conv = conversionRate(state, 90, now);
   const stages = funnel(state, 90, now);
-  const summary = dailySummaryText(summaryNumbers(state, now), s, now);
+  const summary = dailySummaryNotice(summaryNumbers(state, now), s, now).body;
 
   const today = dayKey(now);
   const tomorrow = dayKey(addDays(now, 1));
@@ -84,6 +90,7 @@ export default function Dashboard() {
   return (
     <>
       <PageHeader
+        stack
         title={`${greeting(now)}, ${s.ownerName.split(' ')[0]}`}
         description={`${formatDay(now)} · ${items.length ? `${items.length} things need your attention` : 'Nothing urgent right now'}`}
         actions={
@@ -94,30 +101,32 @@ export default function Dashboard() {
         }
       />
 
+      {!PREVIEW && <LaunchChecklist />}
+
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard className="col-span-2 sm:col-span-1" tone="flame" label="Enquiries, last 7 days" value={last7} icon={<Inbox className="h-4 w-4" />} sub={prev7 ? `${last7 >= prev7 ? '+' : ''}${last7 - prev7} vs the week before` : 'Daily, last 14 days'}>
           <Sparkline values={daily} light />
         </StatCard>
         <StatCard label="Open pipeline" value={inr(pipeline)} icon={<TrendingUp className="h-4 w-4" />} sub="Estimates and quotes still in play" />
         <StatCard label="Won, last 30 days" value={inr(won)} icon={<IndianRupee className="h-4 w-4" />} sub="Accepted quotations, incl. GST" />
-        <StatCard label="Win rate, 90 days" value={`${Math.round(conv * 100)}%`} icon={<Percent className="h-4 w-4" />} sub="Of enquiries that closed, won or lost" />
+        <StatCard className="max-sm:col-span-2" label="Win rate, 90 days" value={`${Math.round(conv * 100)}%`} icon={<Percent className="h-4 w-4" />} sub="Of enquiries that closed, won or lost" />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.25fr_1fr]">
         <Section title="Needs your attention" description="Calls to make, visits, follow-ups and payments." bodyClass="p-0">
           {items.length === 0 ? (
-            <p className="px-5 py-10 text-center text-sm text-mist-500">All caught up.</p>
+            <p className="px-5 py-10 text-center text-[15px] sm:text-sm text-ink-500">All caught up.</p>
           ) : (
-            <ul className="divide-y divide-mist-100">
+            <ul className="divide-y divide-ink-900/[0.07]">
               {items.slice(0, 8).map((it) => (
                 <li key={it.id}>
-                  <Link to={it.to} className="flex items-center gap-3 px-5 py-3.5 transition hover:bg-mist-50">
+                  <Link to={it.to} className="flex min-h-[64px] items-center gap-3 px-4 py-3 transition hover:bg-mist-50 sm:px-5">
                     <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', TONE_DOT[it.tone])} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-ink-900">{it.title}</span>
-                      <span className="block truncate text-[13px] text-mist-500">{it.detail}</span>
+                      <span className="block text-[15px] font-semibold leading-snug text-ink-900 sm:truncate sm:text-sm">{it.title}</span>
+                      <span className="mt-0.5 block truncate text-[14px] text-ink-500 sm:text-[13px]">{it.detail}</span>
                     </span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-mist-300" />
+                    <ChevronRight className="h-4 w-4 shrink-0 text-ink-300" />
                   </Link>
                 </li>
               ))}
@@ -125,20 +134,20 @@ export default function Dashboard() {
           )}
         </Section>
         <div className="space-y-6">
-          <Section title="Today and tomorrow" bodyClass="p-0" actions={<Link to="/admin/visits" className="text-sm font-semibold text-flame-600 hover:underline">Calendar</Link>}>
+          <Section title="Today and tomorrow" bodyClass="p-0" actions={<Link to="/admin/visits" className="-my-2 inline-flex h-10 items-center text-[15px] sm:text-sm font-semibold text-flame-700 hover:underline">Calendar</Link>}>
             {schedule.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-mist-500">No visits or jobs booked.</p>
+              <p className="px-5 py-8 text-center text-[15px] sm:text-sm text-ink-500">No visits or jobs booked.</p>
             ) : (
-              <ul className="divide-y divide-mist-100">
+              <ul className="divide-y divide-ink-900/[0.07]">
                 {schedule.map((x) => (
                   <li key={x.kind + x.id}>
-                    <Link to={x.to} className="flex items-center gap-3 px-5 py-3 hover:bg-mist-50">
-                      <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg', x.kind === 'Job' ? 'bg-ink-950 text-spark' : 'bg-flame-50 text-flame-600')}>
+                    <Link to={x.to} className="flex min-h-[64px] items-center gap-3 px-4 py-3 hover:bg-mist-50 sm:px-5">
+                      <span className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-lg', x.kind === 'Job' ? 'bg-ink-900 text-white' : 'bg-flame-100 text-flame-800')}>
                         {x.kind === 'Job' ? <Wrench className="h-4 w-4" /> : <CalendarCheck className="h-4 w-4" />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">{x.title}</span>
-                        <span className="block truncate text-[13px] text-mist-500">{x.kind} · {x.date === today ? 'Today' : 'Tomorrow'} {x.slot} · {x.sub}</span>
+                        <span className="block truncate text-[15px] sm:text-sm font-semibold">{x.title}</span>
+                        <span className="block truncate text-[13px] text-ink-500">{x.kind} · {x.date === today ? 'Today' : 'Tomorrow'} {x.slot} · {x.sub}</span>
                       </span>
                     </Link>
                   </li>
@@ -146,7 +155,7 @@ export default function Dashboard() {
               </ul>
             )}
           </Section>
-          <Section title="Morning WhatsApp summary" description={`Sent to you every day at ${formatClock(s.dailySummaryTime)}.`} actions={<Button size="sm" variant="outline" icon={<Send className="h-3.5 w-3.5" />} onClick={() => { state.sendDailySummary(); toast({ title: 'Summary sent to your WhatsApp', description: 'Logged in Alerts in this preview.' }); }}>Send now</Button>}>
+          <Section title="Your plan for the day" description={`Sent to you every day at ${formatClock(s.dailySummaryTime)}.`} actions={<Button size="sm" variant="outline" icon={<Send className="h-3.5 w-3.5" />} onClick={() => { state.sendDailySummary(); toast({ title: 'On its way to you', description: 'You can see it under Alerts → Messages.' }); }}>Send now</Button>}>
             <div className="rounded-2xl bg-[#e7f0e6] p-3">
               <div className="ml-auto max-w-[92%] whitespace-pre-line rounded-xl rounded-tr-sm bg-[#d9fdd3] px-3 py-2 text-[13px] leading-relaxed text-[#111b21] shadow-sm">{summary}</div>
             </div>
@@ -166,18 +175,18 @@ export default function Dashboard() {
       <div className="mt-6">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-semibold text-ink-950">Latest enquiries</h2>
-          <Link to="/admin/enquiries" className="inline-flex items-center gap-1 text-sm font-semibold text-flame-600 hover:underline">All enquiries <ArrowRight className="h-4 w-4" /></Link>
+          <Link to="/admin/enquiries" className="inline-flex h-10 items-center gap-1 text-[15px] sm:text-sm font-semibold text-flame-700 hover:underline">All enquiries <ArrowRight className="h-4 w-4" /></Link>
         </div>
         <DataTable
           rows={state.leads.slice(0, 6)}
           rowKey={(l) => l.id}
           onRowClick={(l) => nav(`/admin/enquiries/${l.id}`)}
           columns={[
-            { key: 'who', header: 'Customer', cell: (l) => <div><p className="font-semibold text-ink-900">{l.name}{l.urgent && <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-bold text-red-700">URGENT</span>}</p><p className="text-xs text-mist-500">{formatPhone(l.phone)}</p></div> },
-            { key: 'what', header: 'Requirement', cell: (l) => <div><p className="text-ink-800">{l.estimate?.summary ?? (l.message ? l.message.slice(0, 48) : SERVICE_SHORT[l.service])}</p><p className="text-xs text-mist-500">{l.ref} · {l.area}</p></div> },
-            { key: 'value', header: 'Value', align: 'right', cell: (l) => <span className="font-semibold tabular-nums">{leadValue(state, l) ? inr(leadValue(state, l)) : '—'}</span> },
+            { key: 'who', header: 'Customer', cell: (l) => <div><p className="font-semibold text-ink-900">{l.name}{l.urgent && <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-[12px] font-semibold text-red-700">Urgent</span>}</p><p className="text-[13px] text-ink-500">{formatPhone(l.phone)}</p></div> },
+            { key: 'what', header: 'Requirement', cell: (l) => <div><p className="line-clamp-2 text-ink-800">{l.estimate?.summary ?? (l.message ? l.message.slice(0, 48) : SERVICE_SHORT[l.service])}</p><p className="text-[13px] text-ink-500">{l.ref} · {l.area}</p></div> },
+            { key: 'value', header: 'Value', align: 'right', cell: (l) => <span className="font-semibold tabular-nums">{leadValue(state, l) ? inr(leadValue(state, l)) : <span className="max-sm:hidden">—</span>}</span> },
             { key: 'status', header: 'Status', cell: (l) => <StatusBadge map={LEAD_STATUS} value={l.status} /> },
-            { key: 'when', header: 'Received', cell: (l) => <span className="whitespace-nowrap text-mist-500">{timeAgo(l.createdAt)}</span> },
+            { key: 'when', header: 'Received', phone: 'note', cell: (l) => <span className="whitespace-nowrap text-ink-500">{timeAgo(l.createdAt)}</span> },
             { key: 'act', header: '', align: 'right', cell: (l) => <ContactIcons phone={l.phone} /> },
           ]}
         />

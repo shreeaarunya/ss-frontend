@@ -1,7 +1,7 @@
 // Hand-built charts for the admin panel. One hue for single series (the current
 // period emphasised), and a validated 3-colour palette for services:
 //   CCTV #2a78d6 · Electrical #eb6834 · Security #1baf7a (CVD-checked, all pairs).
-// Every chart has a hover tooltip, a legend when there is more than one series,
+// Every chart has a tooltip (point at or tap a bar), a legend when there is more than one series,
 // and a table view where the numbers matter.
 import { useState, type ReactNode } from 'react';
 import type { ServiceId } from '@/types';
@@ -10,7 +10,7 @@ import { cn, formatINR, formatNumber } from '@/lib/utils';
 export const SERVICE_COLORS: Record<ServiceId, string> = { cctv: '#2a78d6', electrical: '#eb6834', security: '#1baf7a' };
 export const SERVICE_LABELS: Record<ServiceId, string> = { cctv: 'CCTV', electrical: 'Electrical', security: 'Security' };
 const BASE = '#5794a2'; // ink-400: the quiet single-series hue
-const EMPHASIS = '#082d36'; // ink-900: the period the title is about
+const EMPHASIS = '#0B2D36'; // ink-900: the period the title is about
 
 function niceMax(v: number): number {
   if (v <= 0) return 1;
@@ -20,8 +20,10 @@ function niceMax(v: number): number {
   return step * p;
 }
 
-function Tip({ children }: { children: ReactNode }) {
-  return <div className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink-950 px-2.5 py-1.5 text-xs font-medium text-white shadow-lift">{children}</div>;
+/** Opens above its bar; near either end of the chart it opens inwards, so it stays on the screen. */
+function Tip({ i, n, children }: { i: number; n: number; children: ReactNode }) {
+  const side = i < n / 4 ? 'left-0' : i >= (n * 3) / 4 ? 'right-0' : 'left-1/2 -translate-x-1/2';
+  return <div className={cn('pointer-events-none absolute bottom-full z-20 mb-2 whitespace-nowrap rounded-lg bg-ink-900 px-2.5 py-1.5 text-[13px] font-medium text-white shadow-lift', side)}>{children}</div>;
 }
 
 /**
@@ -32,9 +34,9 @@ function AxisLabel({ label, i, n, every }: { label: string; i: number; n: number
   const step = (n - 1 - i) / every;
   const shown = Number.isInteger(step);
   return (
-    <span className="relative h-4 flex-1">
+    <span className="relative h-[18px] flex-1">
       {shown && (
-        <span className={cn('absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap text-[10px] text-mist-400', step % 2 === 1 && n > 6 && 'hidden sm:inline')}>{label}</span>
+        <span className={cn('absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap text-[12px] text-ink-500', (n > 12 ? step % 3 !== 0 : n > 6 && step % 2 === 1) && 'hidden sm:inline')}>{label}</span>
       )}
     </span>
   );
@@ -47,12 +49,12 @@ export function BarChart({ data, format = formatNumber, height = 200, emphasizeL
   const ticks = [max, max / 2, 0];
   return (
     <div className="flex gap-3">
-      <div className="flex flex-col justify-between pb-6 text-right text-[11px] tabular-nums text-mist-400" style={{ height }}>
+      <div className="flex flex-col justify-between pb-6 text-right text-[12px] tabular-nums text-ink-500" style={{ height }}>
         {ticks.map((t) => <span key={t}>{format(t)}</span>)}
       </div>
       <div className="relative min-w-0 flex-1">
         <div className="absolute inset-x-0 top-0 flex flex-col justify-between pb-6" style={{ height }}>
-          {ticks.map((t) => <div key={t} className={cn('h-px', t === 0 ? 'bg-mist-300' : 'bg-mist-100')} />)}
+          {ticks.map((t) => <div key={t} className={cn('h-px', t === 0 ? 'bg-ink-300' : 'bg-ink-900/[0.06]')} />)}
         </div>
         <div className="relative flex items-end gap-[3px] sm:gap-1.5" style={{ height: height - 24 }}>
           {data.map((d, i) => {
@@ -60,9 +62,9 @@ export function BarChart({ data, format = formatNumber, height = 200, emphasizeL
             const h = (d.value / max) * (height - 24);
             return (
               <div key={d.label + i} className="relative flex h-full flex-1 items-end justify-center" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-                {hover === i && <Tip>{d.label}: {format(d.value)}{d.note ? ` · ${d.note}` : ''}</Tip>}
+                {hover === i && <Tip i={i} n={data.length}>{d.label}: {format(d.value)}{d.note ? ` · ${d.note}` : ''}</Tip>}
                 {(last || hover === i) && d.value > 0 && (
-                  <span className="absolute text-[11px] font-semibold tabular-nums text-ink-900" style={{ bottom: h + 4 }}>{format(d.value)}</span>
+                  <span className="absolute text-[12px] font-semibold tabular-nums text-ink-900" style={{ bottom: h + 4 }}>{format(d.value)}</span>
                 )}
                 <div className="w-full max-w-[34px] rounded-t-[4px] transition-opacity" style={{ height: Math.max(h, d.value > 0 ? 2 : 0), background: last ? EMPHASIS : BASE, opacity: hover === null || hover === i ? 1 : 0.55 }} />
               </div>
@@ -87,24 +89,24 @@ export function StackedServiceBars({ data, height = 220, labelEvery = 1 }: { dat
     <div>
       <div className="mb-4 flex flex-wrap gap-4">
         {order.map((s) => (
-          <span key={s} className="inline-flex items-center gap-2 text-xs font-medium text-mist-600">
+          <span key={s} className="inline-flex items-center gap-2 text-[13px] font-medium text-ink-600">
             <span className="h-2.5 w-2.5 rounded-sm" style={{ background: SERVICE_COLORS[s] }} />{SERVICE_LABELS[s]}
           </span>
         ))}
       </div>
       <div className="flex gap-3">
-        <div className="flex flex-col justify-between pb-6 text-right text-[11px] tabular-nums text-mist-400" style={{ height }}>
+        <div className="flex flex-col justify-between pb-6 text-right text-[12px] tabular-nums text-ink-500" style={{ height }}>
           {[max, max / 2, 0].map((t) => <span key={t}>{formatNumber(t)}</span>)}
         </div>
         <div className="relative min-w-0 flex-1">
           <div className="absolute inset-x-0 top-0 flex flex-col justify-between pb-6" style={{ height }}>
-            {[0, 1, 2].map((i) => <div key={i} className={cn('h-px', i === 2 ? 'bg-mist-300' : 'bg-mist-100')} />)}
+            {[0, 1, 2].map((i) => <div key={i} className={cn('h-px', i === 2 ? 'bg-ink-300' : 'bg-ink-900/[0.06]')} />)}
           </div>
           <div className="relative flex items-end gap-1 sm:gap-1.5" style={{ height: plot }}>
             {data.map((d, i) => (
               <div key={d.label + i} className="relative flex h-full flex-1 flex-col items-center justify-end" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
                 {hover === i && (
-                  <Tip>
+                  <Tip i={i} n={data.length}>
                     <span className="block font-semibold">Week of {d.label}: {d.total}</span>
                     {order.map((s) => <span key={s} className="block text-ink-200">{SERVICE_LABELS[s]} {d[s]}</span>)}
                   </Tip>
@@ -136,7 +138,7 @@ export function HBars({ data, format = formatNumber, color = BASE }: { data: { l
     <ul className="space-y-3">
       {data.map((d) => (
         <li key={d.label} className="group" title={`${d.label}: ${format(d.value)}`}>
-          <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
+          <div className="mb-1 flex items-baseline justify-between gap-3 text-[15px] sm:text-sm">
             <span className="truncate text-ink-800">{d.label}</span>
             <span className="shrink-0 font-semibold tabular-nums text-ink-950">{format(d.value)}</span>
           </div>
@@ -159,11 +161,11 @@ export function Funnel({ stages }: { stages: { stage: string; count: number }[] 
         const share = prev ? Math.round((s.count / Math.max(prev, 1)) * 100) : null;
         return (
           <li key={s.stage}>
-            <div className="mb-1 flex items-baseline justify-between text-sm">
+            <div className="mb-1 flex items-baseline justify-between text-[15px] sm:text-sm">
               <span className="font-medium text-ink-800">{s.stage}</span>
               <span className="tabular-nums">
                 <span className="font-semibold text-ink-950">{s.count}</span>
-                {share !== null && <span className="ml-2 text-xs text-mist-500">{share}% of previous</span>}
+                {share !== null && <span className="ml-2 text-[13px] text-ink-500">{share}% of previous</span>}
               </span>
             </div>
             <div className="h-6 rounded-md bg-mist-100">
@@ -182,7 +184,7 @@ export function Sparkline({ values, light }: { values: number[]; light?: boolean
   const pts = values.map((v, i) => `${(i / Math.max(values.length - 1, 1)) * 100},${30 - (v / max) * 26 - 2}`).join(' ');
   return (
     <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="h-8 w-full" aria-hidden>
-      <polyline points={pts} fill="none" stroke={light ? '#f8db0f' : EMPHASIS} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={pts} fill="none" stroke={light ? 'rgb(var(--accent-400))' : EMPHASIS} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

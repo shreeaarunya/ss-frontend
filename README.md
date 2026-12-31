@@ -17,11 +17,12 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-- Admin panel: `/admin`. In the preview, "Continue with Google" signs straight in. In live mode
-  it shows Google sign-in and/or a password form, whichever the server has set up.
+- Admin panel: `/admin`. One password signs the owner in (`ADMIN_PASSWORD` on the server). The preview
+  opens without one.
 - `npm run build` type-checks and builds to `dist/`. `npm run preview` serves that build.
 - `npm test` runs the pricing, package, money and referral tests. `npm run typecheck` checks types only.
-- Deploy `dist/` to any static host. `vercel.json` already has the single-page rewrite.
+- It is live on Vercel, which builds and publishes `main`. `vercel.json` holds the addresses, the security
+  headers and how long files are cached. See "Pages, search and speed" below.
 
 ## What the owner can change in admin
 
@@ -77,14 +78,27 @@ its price, keeps installation separate, and ends in a quotation request or a Wha
   and each one can be replaced from the admin panel. Sample jobs keep their "Sample" label until
   real ones are added.
 
+## Pages, search and speed
+
+- `src/data/pages.ts` lists every public page with its title and description. On a build, `vite-pages.ts`
+  writes an HTML file for each of them (with the preview card for WhatsApp and Google), `404.html`,
+  `robots.txt` and `sitemap.xml`. A new page needs an entry there, a route in `src/App.tsx` and its address in
+  `vercel.json`. The owner edits the home page's title in the admin panel.
+- With an own domain: add it in Vercel, set `VITE_SITE_URL` there, and put it in `CORS_ORIGINS` and
+  `SITE_URL` on the server.
+- Every page loads its own code only; the rest is fetched when the browser is idle.
+- The admin panel can be added to a phone's home screen (`public/admin.webmanifest`).
+- Two builds of this folder cannot run at the same time.
+
 ## How the preview data works
 
 - All records live in `src/store/db.ts` (Zustand, saved to `localStorage` under
   `sutar-solutions-demo`). Each action there maps one-to-one onto a future API endpoint.
 - Photos are resized in the browser and kept in IndexedDB (`sutar-solutions-media`, see
   `src/lib/media.ts`); records only hold references such as `idb:img_ab12`.
-- WhatsApp and email alerts are not sent. Each one is recorded and shown in Admin → Alerts,
-  exactly as it would be sent.
+- Messages are not sent. Each one is recorded and shown in Admin → Alerts, exactly as the live website
+  sends it.
+- After changing the sample content, raise `VERSION` in `src/store/db.ts`, or browsers keep the old copy.
 - Projects, reviews and promotions are samples, and so are the rates marked "to confirm".
   Admin → Settings → Reset sample data restores them (uploaded photos are kept).
 
@@ -104,7 +118,8 @@ its price, keeps installation separate, and ends in a quotation request or a Wha
 
 1. Run `../ss-backend` (see its README).
 2. Create `.env.local` with `VITE_API_URL=http://localhost:4000` (or the API's online address).
-3. `npm run dev`, open `/admin`, sign in and set up the database.
+3. `npm run dev`, open `/admin`, sign in and press **Set up the website**. A live website starts without
+   sample jobs, reviews, offers or technicians.
 
 What changes in live mode:
 
@@ -115,7 +130,9 @@ What changes in live mode:
   changes in batches (`src/store/sync.ts`). The header shows whether everything is saved.
 - Photos go to Cloudinary instead of the browser (`src/lib/media.ts`).
 - Nothing is kept in `localStorage` except the sign-in and a copy of the public website content.
-- When the server sends WhatsApp messages itself, the admin panel no longer opens WhatsApp.
+- The server sends the messages. Admin → Settings → Email and WhatsApp shows what is connected and what is
+  missing. While WhatsApp is not connected, email sends everything WhatsApp would have sent, and the
+  buttons and forms say so (`src/store/features.ts`, rule in `src/lib/messages.ts`).
 
 ## Layout
 
@@ -128,7 +145,3 @@ src/
   store/        data layer (db.ts), sync with the backend (sync.ts) and UI state
   data/         sample price list, content, promotions and demo records
 ```
-# ss-frontend
-# ss-frontend
-# ss-frontend
-# ss-frontend

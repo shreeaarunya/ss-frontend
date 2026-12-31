@@ -55,36 +55,41 @@ export function SlotPicker({ onPick, current, busy, token }: { onPick: (date: st
     return out;
   }, [settings.closedDays, settings.slots, unavailable]);
 
-  const [day, setDay] = useState(() => current?.date ?? dayKey(days[0] ?? addDays(new Date(), 1)));
+  const [picked, setPicked] = useState(current?.date ?? '');
   const [slot, setSlot] = useState(current?.slot ?? '');
+  // The taken times arrive a moment later, so a day can drop out of the list: then the first one counts.
+  const day = days.some((d) => dayKey(d) === picked) ? picked : dayKey(days[0] ?? addDays(new Date(), 1));
+  const unchanged = !!current && day === current.date && slot === current.slot;
+  const ready = !!slot && !unchanged && !unavailable(day, slot);
 
   return (
     <div className="space-y-4">
-      <div className="scrollbar-none -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+      <div className="scrollbar-none -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 pt-0.5" role="group" aria-label="Day of the visit">
         {days.map((d) => {
           const k = dayKey(d);
           const active = k === day;
           return (
-            <button key={k} type="button" onClick={() => { setDay(k); setSlot(''); }} aria-pressed={active} className={cn('flex w-[64px] shrink-0 flex-col items-center rounded-2xl border py-2 transition', active ? 'border-ink-950 bg-ink-950 text-white' : 'border-black/[0.09] hover:border-black/20')}>
-              <span className="text-[11px] font-semibold uppercase">{d.toLocaleDateString('en-IN', { weekday: 'short' })}</span>
-              <span className="text-lg font-semibold leading-tight">{d.getDate()}</span>
-              <span className={cn('text-[11px]', active ? 'text-white/60' : 'text-mist-500')}>{d.toLocaleDateString('en-IN', { month: 'short' })}</span>
+            <button key={k} type="button" onClick={() => { setPicked(k); setSlot(''); }} aria-pressed={active} className={cn('flex w-[66px] shrink-0 flex-col items-center rounded-2xl py-2.5 transition', active ? 'bg-ink-900 text-white' : 'bg-white text-ink-950 ring-1 ring-inset ring-ink-900/[0.12] hover:ring-ink-900/30')}>
+              <span className={cn('text-[13px] font-medium', active ? 'text-white/75' : 'text-ink-500')}>{d.toLocaleDateString('en-IN', { weekday: 'short' })}</span>
+              <span className="text-[21px] font-semibold leading-tight tabular-nums">{d.getDate()}</span>
+              <span className={cn('text-[13px]', active ? 'text-white/75' : 'text-ink-500')}>{d.toLocaleDateString('en-IN', { month: 'short' })}</span>
             </button>
           );
         })}
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Time of the visit">
         {settings.slots.map((s) => {
           const off = unavailable(day, s);
+          const active = slot === s && !off;
           return (
-            <button key={s} type="button" disabled={off} onClick={() => setSlot(s)} aria-pressed={slot === s} className={cn('rounded-2xl border px-3 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40', slot === s ? 'border-flame-500 bg-flame-500 text-white' : 'border-black/[0.09] hover:border-black/20')}>
-              {s}
-              {off && <span className="block text-[11px] font-normal">Not available</span>}
+            <button key={s} type="button" disabled={off} onClick={() => setSlot(s)} aria-pressed={active} className={cn('min-h-[50px] rounded-2xl px-3 py-2 text-[16px] font-semibold transition disabled:cursor-not-allowed', active ? 'bg-flame-500 text-ink-950' : off ? 'bg-mist-100 text-ink-400' : 'bg-white text-ink-950 ring-1 ring-inset ring-ink-900/[0.12] hover:ring-ink-900/30')}>
+              <span className={cn(off && 'line-through')}>{s}</span>
+              {off && <span className="block text-[13px] font-normal leading-tight text-ink-500">Not free</span>}
             </button>
           );
         })}
       </div>
-      <Button full disabled={!slot} loading={busy} icon={<CalendarCheck className="h-4 w-4" />} onClick={() => slot && onPick(day, slot)}>
+      <Button full size="lg" disabled={!ready} loading={busy} icon={<CalendarCheck className="h-[18px] w-[18px]" />} onClick={() => ready && onPick(day, slot)}>
         {current ? 'Move my visit' : 'Book this slot'}
       </Button>
     </div>

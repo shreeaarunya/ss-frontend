@@ -1,25 +1,21 @@
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { ArrowRight, Check } from 'lucide-react';
 import type { Project, ServiceId } from '@/types';
 import { SERVICE_BY_ID } from '@/data/content';
+import { ON_THE_JOB, WORK } from '@/data/photos';
 import { LINE_GROUPS } from '@/lib/quote';
 import { useDB } from '@/store/db';
-import { useTitle } from '@/lib/hooks';
 import { waLink } from '@/lib/utils';
-import { ArrowLink, ButtonA, ButtonLink } from '@/components/ui/Button';
-import { Media } from '@/components/ui/Media';
-import { WhatsAppIcon } from '@/components/brand/Brand';
-import { SoftBackdrop } from '@/components/brand/Art';
+import { ArrowLink, ButtonLink } from '@/components/ui/Button';
 import { SectionHeading } from '@/components/layout/SiteLayout';
 import { BuilderBand } from '@/components/site/BuilderBand';
-import { WORK } from '@/data/photos';
+import { HeroButtons, PhotoHero } from '@/components/site/PhotoHero';
+import { FeatureGrid, JobPhoto } from '@/components/site/PageParts';
 import { CtaBand, FaqList, PackageCard, ProjectCard, ProjectLightbox, Reveal } from '@/components/site/SiteBits';
 import NotFound from './NotFound';
 
 const FAQ_CATEGORY: Record<ServiceId, string> = { cctv: 'CCTV', electrical: 'Electrical', security: 'Security' };
-const EASE = [0.22, 1, 0.36, 1] as const;
 
 const ANCHORS = [
   ['offerings', 'What we do'],
@@ -38,152 +34,128 @@ export default function ServicePage() {
   const projects = useDB((s) => s.projects);
   const faqs = useDB((s) => s.faqs);
   const [open, setOpen] = useState<Project | null>(null);
-  useTitle(sc ? sc.name : 'Service');
   const myPackages = useMemo(() => (sc ? packages.filter((p) => p.active && p.service === sc.id) : []), [packages, sc]);
-  const myProjects = useMemo(() => (sc ? projects.filter((p) => p.published && p.service === sc.id) : []), [projects, sc]);
+  const myProjects = useMemo(() => (sc ? projects.filter((p) => p.published && p.service === sc.id).slice(0, 6) : []), [projects, sc]);
   const myFaqs = useMemo(() => (sc ? faqs.filter((f) => f.category === FAQ_CATEGORY[sc.id]) : []), [faqs, sc]);
   if (!sc || !content) return <NotFound />;
-  const show = (id: string) => (id === 'work' ? myProjects.length > 0 : id === 'faq' ? myFaqs.length > 0 : id === 'packages' ? myPackages.length > 0 : true);
+  const show = (id: string) => (id === 'faq' ? myFaqs.length > 0 : id === 'packages' ? myPackages.length > 0 : true);
+  const estimate = `/estimate?service=${sc.id}`;
 
   return (
     <>
-      {/* hero */}
-      <section className="relative overflow-hidden">
-        <SoftBackdrop />
-        <div className="container-wide relative grid items-center gap-12 pb-16 pt-10 sm:pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:pb-20">
-          <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: EASE }}>
-            <p className="eyebrow">
-              <sc.icon className="h-3.5 w-3.5 text-flame-600" />
-              {sc.name}
-            </p>
-            <h1 className="title-xl mt-6 text-ink-950">{content.headline}</h1>
-            <p className="lede mt-6 max-w-xl text-ink-600">{content.text}</p>
-            <ul className="mt-7 flex flex-wrap gap-2">
-              {sc.heroPoints.map((p) => (
-                <li key={p} className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-[13px] font-medium text-ink-700 ring-1 ring-ink-900/[0.08]">
-                  <Check className="h-3.5 w-3.5 text-flame-600" strokeWidth={3} />
-                  {p}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-9 flex flex-wrap gap-3">
-              <ButtonLink to={`/estimate?service=${sc.id}`} variant="accent" size="xl" iconRight={<ArrowRight className="h-4 w-4 transition group-hover/btn:translate-x-0.5" />}>{sc.estimateLabel}</ButtonLink>
-              <ButtonA href={waLink(settings.whatsapp, `Hi, I need help with ${sc.name.toLowerCase()}.`)} size="xl" variant="outline" icon={<WhatsAppIcon className="h-[18px] w-[18px] text-[#15803d]" />}>WhatsApp</ButtonA>
-            </div>
-          </motion.div>
-          <motion.div className="relative" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 1, ease: EASE }}>
-            <div className="relative mx-auto aspect-[4/5] w-full max-w-[520px] overflow-hidden rounded-[40px] bg-mist-100 shadow-lift lg:ml-auto lg:mr-0">
-              <Media src={content.image} alt={sc.name} eager className="absolute inset-0 h-full w-full" imgClassName="animate-ken-burns" fallback={<div className="absolute inset-0 grid place-items-center"><sc.icon className="h-16 w-16 text-flame-600" strokeWidth={1.3} /></div>} />
-            </div>
-          </motion.div>
-        </div>
-      </section>
+      <PhotoHero
+        eyebrow={sc.name}
+        title={content.headline}
+        text={content.text}
+        image={content.image}
+        alt={sc.name}
+        fallback={<div className="absolute inset-0 grid place-items-center"><sc.icon className="h-16 w-16 text-flame-400" strokeWidth={1.3} /></div>}
+      >
+        <HeroButtons price={sc.estimateLabel} to={estimate} whatsapp={waLink(settings.whatsapp, `Hi, I need help with ${sc.name.toLowerCase()}.`)} />
+        <ul className="mt-7 space-y-3 border-t border-ink-900/10 pt-6 sm:flex sm:flex-wrap sm:gap-2 sm:space-y-0 lg:mt-9 lg:border-0 lg:pt-0">
+          {sc.heroPoints.map((p) => (
+            <li key={p} className="flex items-center gap-3 text-[15px] font-medium text-ink-800 sm:gap-2 sm:rounded-full sm:bg-white sm:px-3.5 sm:py-1.5 sm:text-[14px] sm:text-ink-700 sm:ring-1 sm:ring-ink-900/[0.08]">
+              <Check className="h-4 w-4 shrink-0 text-flame-600" strokeWidth={3} />
+              {p}
+            </li>
+          ))}
+        </ul>
+      </PhotoHero>
 
-      {/* local menu */}
-      <nav className="glass-light sticky top-16 z-30 border-y border-ink-900/[0.07]" aria-label={`${sc.name} sections`}>
+      {/* local menu: phones scroll the page instead, it is short enough there */}
+      <nav className="glass-light sticky top-16 z-30 hidden border-y border-ink-900/[0.07] md:block" aria-label={`${sc.name} sections`}>
         <div className="container-wide flex h-14 items-center justify-between gap-4">
-          <p className="hidden text-[15px] font-semibold tracking-[-0.015em] text-ink-950 sm:block">{sc.name}</p>
-          <div className="scrollbar-none -mx-2 flex items-center gap-1 overflow-x-auto px-2 text-[14px]">
+          <p className="text-[15px] font-semibold tracking-[-0.015em] text-ink-950">{sc.name}</p>
+          <div className="flex items-center gap-1 text-[14px]">
             {ANCHORS.filter(([id]) => show(id)).map(([id, label]) => (
               <a key={id} href={`#${id}`} className="shrink-0 rounded-full px-3.5 py-1.5 font-medium text-ink-600 transition hover:bg-ink-900/[0.06] hover:text-ink-950">{label}</a>
             ))}
-            <ButtonLink to={`/estimate?service=${sc.id}`} variant="accent" size="sm" className="ml-2 h-9 shrink-0">Get a price</ButtonLink>
+            <ButtonLink to={estimate} variant="accent" size="sm" className="ml-2 shrink-0">Get a price</ButtonLink>
           </div>
         </div>
       </nav>
 
-      {/* offerings */}
-      <section id="offerings" className="container-wide section scroll-mt-32">
-        <SectionHeading eyebrow="What we do" title="Everything," accent="under one roof." text={sc.intro} />
-        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {sc.offerings.map((o, i) => (
-            <Reveal key={o.title} delay={(i % 3) * 0.06}>
-              <div className="card h-full p-7 transition duration-300 hover:-translate-y-1 hover:shadow-lift">
-                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-flame-50 ring-1 ring-flame-200">
-                  <o.icon className="h-6 w-6 text-flame-700" strokeWidth={1.7} />
-                </span>
-                <h3 className="mt-6 text-[19px] font-semibold tracking-[-0.02em] text-ink-950">{o.title}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-ink-500">{o.text}</p>
-              </div>
-            </Reveal>
-          ))}
+      <section id="offerings" className="scroll-mt-32 bg-mist-100 md:bg-transparent">
+        <div className="container-wide section">
+          <SectionHeading eyebrow="What we do" title="Everything," accent="under one roof." text={sc.intro} />
+          <Reveal className="mt-7 sm:mt-12"><FeatureGrid items={sc.offerings} /></Reveal>
         </div>
       </section>
 
-      {/* pricing */}
-      <section id="pricing" className="container-wide scroll-mt-32 pb-20 sm:pb-28">
-        <div className="surface-dark relative overflow-hidden rounded-[40px] px-6 py-14 sm:px-12 sm:py-20 lg:px-16">
-          <div className="grid gap-14 lg:grid-cols-2">
+      <section id="pricing" className="container-wide scroll-mt-32 py-14 sm:pb-24 sm:pt-0">
+        <div className="surface-dark relative overflow-hidden rounded-[30px] px-5 py-9 sm:rounded-[40px] sm:px-12 sm:py-20 lg:px-16">
+          <div className="grid gap-10 lg:grid-cols-2 lg:gap-14">
             <Reveal>
               <p className="eyebrow-dark">Pricing</p>
-              <h2 className="title-2 mt-5 text-white">What goes into <em className="accent-light">your price.</em></h2>
-              <p className="lede mt-5 max-w-lg text-white/75">Every estimate is itemised in four parts, so you can see exactly where the money goes. Nothing hidden, nothing added later.</p>
-              <div className="mt-8 grid gap-3 sm:grid-cols-2">
+              <h2 className="title-2 mt-4 text-white sm:mt-5">What goes into <em className="accent-light">your price.</em></h2>
+              <p className="lede mt-4 max-w-lg text-white/75 sm:mt-5">Every estimate is itemised in four parts, so you can see exactly where the money goes.</p>
+              <div className="mt-6 grid grid-cols-2 gap-2.5 sm:mt-8 sm:gap-3">
                 {LINE_GROUPS.filter((g) => g.id !== 'other').map((g) => (
-                  <div key={g.id} className="rounded-2xl bg-white/[0.08] p-5 ring-1 ring-inset ring-white/15">
-                    <p className="font-semibold text-white">{g.label}</p>
-                    <p className="mt-1 text-[14px] leading-relaxed text-white/70">{g.hint}</p>
+                  <div key={g.id} className="rounded-2xl bg-white/[0.08] p-4 ring-1 ring-inset ring-white/15 sm:p-5">
+                    <p className="text-[15px] font-semibold leading-snug text-white sm:text-[16px]">{g.label}</p>
+                    <p className="mt-1 text-[13px] leading-relaxed text-white/75 sm:text-[14px]">{g.hint}</p>
                   </div>
                 ))}
               </div>
-              <ButtonLink to={`/estimate?service=${sc.id}`} variant="accent" size="lg" className="mt-9" iconRight={<ArrowRight className="h-4 w-4" />}>See your itemised price</ButtonLink>
+              <ButtonLink to={estimate} variant="accent" size="lg" className="mt-7 w-full sm:mt-9 sm:w-auto" iconRight={<ArrowRight className="h-4 w-4" />}>See your itemised price</ButtonLink>
             </Reveal>
-            <div className="space-y-3">
-              {sc.priceFactors.map((f, i) => (
-                <Reveal key={f.title} delay={i * 0.06}>
-                  <div className="flex gap-5 rounded-3xl bg-white p-6 text-ink-950 shadow-soft">
-                    <span className="font-serif text-[40px] italic leading-none text-flame-600">{String(i + 1).padStart(2, '0')}</span>
-                    <div>
-                      <p className="text-[18px] font-semibold tracking-[-0.015em]">{f.title}</p>
-                      <p className="mt-1.5 text-[15px] leading-relaxed text-ink-500">{f.text}</p>
-                    </div>
-                  </div>
-                </Reveal>
-              ))}
-            </div>
+            <Reveal delay={0.05}>
+              <p className="text-[17px] font-semibold text-white lg:hidden">What changes the price</p>
+              <ol className="mt-3 divide-y divide-ink-900/[0.08] rounded-[22px] bg-white text-ink-950 lg:mt-0 lg:space-y-3 lg:divide-y-0 lg:bg-transparent">
+                {sc.priceFactors.map((f, i) => (
+                  <li key={f.title} className="flex gap-4 p-5 lg:gap-5 lg:rounded-3xl lg:bg-white lg:p-6 lg:shadow-soft">
+                    <span className="w-8 shrink-0 font-serif text-[32px] italic leading-none text-flame-600 lg:w-11 lg:text-[40px]">{i + 1}</span>
+                    <span className="min-w-0">
+                      <span className="block text-[17px] font-semibold tracking-[-0.015em] lg:text-[18px]">{f.title}</span>
+                      <span className="mt-1 block text-[15px] leading-relaxed text-ink-500">{f.text}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </Reveal>
           </div>
         </div>
       </section>
 
       {sc.id === 'cctv' && (
-        <section className="container-wide pb-20 sm:pb-28">
+        <section className="container-wide pb-4 sm:pb-10">
           <BuilderBand image={WORK.installCamera} />
         </section>
       )}
 
       {myPackages.length > 0 && (
-        <section id="packages" className="container-wide scroll-mt-32 pb-20 sm:pb-28">
-          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+        <section id="packages" className="container-wide scroll-mt-32 py-14 sm:py-20">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end sm:gap-6">
             <SectionHeading eyebrow="Packages" title="Start from a" accent="ready setup." text="Change anything once you open it. Prices include wiring, labour and GST." />
-            <ArrowLink to="/offers">All offers</ArrowLink>
+            <ArrowLink to="/offers" className="h-11 shrink-0">All packages</ArrowLink>
           </div>
-          <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {myPackages.map((p, i) => (
-              <Reveal key={p.id} delay={i * 0.06}><PackageCard pkg={p} /></Reveal>
-            ))}
-          </div>
+          <Reveal className="swipe-row-lg mt-5 lg:mt-12 lg:grid lg:grid-cols-3 lg:gap-6">
+            {myPackages.map((p) => <PackageCard key={p.id} pkg={p} />)}
+          </Reveal>
         </section>
       )}
 
-      {myProjects.length > 0 && (
-        <section id="work" className="scroll-mt-32 bg-mist-100">
-          <div className="container-wide section">
-            <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+      <section id="work" className="scroll-mt-32 overflow-hidden bg-mist-100">
+        <div className="container-wide section">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end sm:gap-6">
+            {myProjects.length ? (
               <SectionHeading eyebrow="Recent work" title="Jobs we have" accent="finished." />
-              <ArrowLink to="/work">See all work</ArrowLink>
-            </div>
-            <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {myProjects.slice(0, 6).map((p, i) => (
-                <Reveal key={p.id} delay={(i % 3) * 0.06}><ProjectCard project={p} onOpen={() => setOpen(p)} /></Reveal>
-              ))}
-            </div>
+            ) : (
+              <SectionHeading eyebrow="On the job" title="Neat work," accent="done with care." />
+            )}
+            <ArrowLink to="/work" className="h-11 shrink-0">See our work</ArrowLink>
           </div>
-        </section>
-      )}
+          <Reveal className="swipe-row-lg mt-5 lg:mt-12 lg:grid lg:grid-cols-3 lg:gap-6">
+            {myProjects.length
+              ? myProjects.map((p) => <div key={p.id}><ProjectCard project={p} tall onOpen={() => setOpen(p)} /></div>)
+              : ON_THE_JOB.slice(0, 3).map((x) => <JobPhoto key={x.src} {...x} />)}
+          </Reveal>
+        </div>
+      </section>
 
       {myFaqs.length > 0 && (
-        <section id="faq" className="container-x section scroll-mt-32">
-          <div className="grid gap-12 lg:grid-cols-[0.7fr_1.3fr]">
+        <section id="faq" className="container-x scroll-mt-32 pb-2 pt-14 sm:py-24">
+          <div className="grid gap-7 lg:grid-cols-[0.7fr_1.3fr] lg:gap-12">
             <SectionHeading eyebrow="Questions" title="Good to" accent="know." />
             <FaqList items={myFaqs} />
           </div>

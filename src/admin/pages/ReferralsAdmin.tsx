@@ -8,12 +8,13 @@ import { useTitle } from '@/lib/hooks';
 import { formatDate, formatINR, formatPhone, sum } from '@/lib/utils';
 import { totalsOf } from '@/lib/quote';
 import { describeProgram, expiresOn, isExpired, phoneKey, rewardFor } from '@/lib/referrals';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClass } from '@/components/ui/Button';
 import { Badge, type BadgeTone } from '@/components/ui/Feedback';
 import { Drawer } from '@/components/ui/Overlay';
 import { Field, Input, Switch, Textarea } from '@/components/ui/Field';
 import { Segmented, Tabs } from '@/components/ui/Controls';
-import { DataTable, KV, NumberInput, PageHeader, Section, StatCard } from '../ui';
+import { DataTable, KV, NumberInput, PageHeader, Section, StatCard, Stats } from '../ui';
+import { told } from '../send';
 
 const STATUS: Record<ReferralStatus, { label: string; tone: BadgeTone }> = {
   pending: { label: 'Waiting for the job', tone: 'amber' },
@@ -59,14 +60,14 @@ export default function ReferralsAdmin() {
       <PageHeader
         title="Referrals"
         description={p.enabled ? describeProgram(p) : 'Referrals are switched off. Turn them on under Programme.'}
-        actions={<a href="/refer" target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[15px] font-medium ring-1 ring-inset ring-black/[0.12] hover:bg-mist-50"><ExternalLink className="h-4 w-4" />View on website</a>}
+        actions={<a href="/refer" target="_blank" rel="noopener noreferrer" className={buttonClass('outline')}><ExternalLink className="h-4 w-4" />View on website</a>}
       />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Stats cols="lg:grid-cols-4">
         <StatCard label="Friends referred" value={live.length} icon={<Users className="h-4 w-4" />} sub={`${live.filter((r) => r.status === 'pending').length} waiting for their job`} />
         <StatCard label="Jobs from referrals" value={done.length} icon={<Trophy className="h-4 w-4" />} sub={`${formatINR(sum(done.map(friendValue)))} of work`} />
         <StatCard label="Credit given" value={formatINR(sum(done.map((r) => r.reward)))} icon={<Gift className="h-4 w-4" />} sub={`${formatINR(unused)} not used yet`} />
         <StatCard tone="flame" label="Welcome offers" value={formatINR(sum(live.map((r) => r.friendDiscount)))} icon={<IndianRupee className="h-4 w-4" />} sub="Saved by referred friends" />
-      </div>
+      </Stats>
 
       <Tabs className="mt-6" value={tab} onChange={setTab} items={[
         { value: 'ledger', label: 'All referrals', count: state.referrals.length },
@@ -82,11 +83,11 @@ export default function ReferralsAdmin() {
             onRowClick={(r) => setOpen(r)}
             empty="No referrals yet. Every customer gets a code and share link on their private page."
             columns={[
-              { key: 'f', header: 'Friend', cell: (r) => <div><p className="font-medium text-ink-950">{r.friend.name}</p><p className="text-xs text-mist-500">{r.friend.area} · {formatDate(r.createdAt)}</p></div> },
-              { key: 'r', header: 'Referred by', cell: (r) => <div><p className="text-ink-800">{r.referrer.name}</p><p className="font-mono text-xs text-mist-500">{r.code}</p></div> },
+              { key: 'f', header: 'Friend', cell: (r) => <div><p className="font-medium text-ink-950">{r.friend.name}</p><p className="text-[13px] text-ink-500">{r.friend.area} · {formatDate(r.createdAt)}</p></div> },
+              { key: 'r', header: 'Referred by', cell: (r) => <div><p className="text-ink-800"><span className="text-ink-500 sm:hidden">Referred by </span>{r.referrer.name}</p><p className="font-mono text-[13px] text-ink-500 max-sm:hidden">{r.code}</p></div> },
               { key: 's', header: 'Status', cell: (r) => <Badge tone={isExpired(r, p) ? 'red' : STATUS[r.status].tone} dot>{isExpired(r, p) ? 'Credit lapsed' : STATUS[r.status].label}</Badge> },
-              { key: 'c', header: 'Credit', align: 'right', cell: (r) => <span className="tabular-nums">{r.reward ? formatINR(r.reward) : '—'}</span> },
-              { key: 'u', header: 'Used on', cell: (r) => <span className="text-mist-600">{r.redeemedOn ?? (r.status === 'redeemed' ? r.note ?? 'Yes' : '')}</span> },
+              { key: 'c', header: 'Credit', align: 'right', phone: 'meta', cell: (r) => <span className="tabular-nums">{r.reward ? formatINR(r.reward) : '—'}</span> },
+              { key: 'u', header: 'Used on', phone: 'hide', cell: (r) => <span className="text-ink-600">{r.redeemedOn ?? (r.status === 'redeemed' ? r.note ?? 'Yes' : '')}</span> },
             ]}
           />
         )}
@@ -96,12 +97,12 @@ export default function ReferralsAdmin() {
             rowKey={(c) => c.phone}
             empty="Customers who refer friends appear here."
             columns={[
-              { key: 'n', header: 'Customer', cell: (c) => <div>{c.leadId ? <Link to={`/admin/enquiries/${c.leadId}`} className="font-medium text-ink-950 hover:underline">{c.name}</Link> : <p className="font-medium">{c.name}</p>}<p className="text-xs text-mist-500">{formatPhone(c.phone)}</p></div> },
-              { key: 'c', header: 'Code', cell: (c) => <span className="font-mono font-bold">{c.code}</span> },
-              { key: 'f', header: 'Friends', align: 'right', cell: (c) => c.friends },
-              { key: 'd', header: 'Jobs done', align: 'right', cell: (c) => c.done },
-              { key: 'a', header: 'Credit to use', align: 'right', cell: (c) => <span className={c.available ? 'font-semibold text-emerald-700' : 'text-mist-400'}>{formatINR(c.available)}</span> },
-              { key: 'u', header: 'Used', align: 'right', cell: (c) => formatINR(c.used) },
+              { key: 'n', header: 'Customer', cell: (c) => <div>{c.leadId ? <Link to={`/admin/enquiries/${c.leadId}`} className="font-medium text-ink-950 hover:underline">{c.name}</Link> : <p className="font-medium">{c.name}</p>}<p className="text-[13px] text-ink-500">{formatPhone(c.phone)}</p></div> },
+              { key: 'c', header: 'Code', phone: 'aside', cell: (c) => <span className="font-mono font-semibold">{c.code}</span> },
+              { key: 'f', header: 'Friends', align: 'right', phone: 'meta', cell: (c) => c.friends },
+              { key: 'd', header: 'Jobs done', align: 'right', phone: 'meta', cell: (c) => c.done },
+              { key: 'a', header: 'Credit to use', align: 'right', phone: 'meta', cell: (c) => <span className={c.available ? 'font-semibold text-emerald-700' : 'text-ink-500'}>{formatINR(c.available)}</span> },
+              { key: 'u', header: 'Used', align: 'right', phone: 'hide', cell: (c) => formatINR(c.used) },
             ]}
           />
         )}
@@ -129,7 +130,7 @@ function ReferralDrawer({ referral: r, onClose, friendValue }: { referral: Refer
     <Drawer open={!!r} onClose={onClose} title={r ? `${r.friend.name}, referred by ${r.referrer.name}` : ''} footer={r && <Button variant="ghost" onClick={onClose}>Close</Button>}>
       {r && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-x-6 sm:grid-cols-2">
             <KV label="Status"><Badge tone={STATUS[r.status].tone} dot>{STATUS[r.status].label}</Badge></KV>
             <KV label="Code">{r.code}</KV>
             <KV label="Friend"><Link to={`/admin/enquiries/${r.friend.leadId}`} className="underline">{r.friend.name}</Link> · {formatPhone(r.friend.phone)}</KV>
@@ -143,7 +144,7 @@ function ReferralDrawer({ referral: r, onClose, friendValue }: { referral: Refer
           {(r.status === 'pending' || r.status === 'cancelled') && (
             <Section title="Give the credit now" description={r.status === 'pending' ? `This happens by itself when the friend’s job is ${p.earnOn === 'accepted' ? 'accepted' : 'completed'}. Do it by hand if the job was done another way.` : 'Restore this referral and give the credit.'}>
               <Field label="Credit" htmlFor="rf-amt"><NumberInput id="rf-amt" prefix="₹" value={reward} min={0} onChange={setReward} /></Field>
-              <Button className="mt-3" size="sm" disabled={reward <= 0} onClick={() => { state.markReferralEarned(r.id, reward); toast({ title: 'Credit given', description: `${r.referrer.name} has been told on WhatsApp.` }); }}>Give {formatINR(reward)} credit</Button>
+              <Button className="mt-3" size="sm" disabled={reward <= 0} onClick={() => toast({ title: 'Credit given', ...told(state.markReferralEarned(r.id, reward), r.referrer.name) })}>Give {formatINR(reward)} credit</Button>
             </Section>
           )}
 
@@ -199,13 +200,13 @@ function ProgrammeForm({ initial }: { initial: ReferralProgram }) {
         <Section title="Extra perks" description="Unlocked by the number of friends whose work is done. You arrange these with the customer." actions={<Button size="sm" variant="ghost" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => set({ milestones: [...p.milestones, { count: (p.milestones.at(-1)?.count ?? 0) + 3, perk: '' }] })}>Add perk</Button>}>
           <div className="space-y-3">
             {p.milestones.map((m, i) => (
-              <div key={i} className="grid grid-cols-[110px_1fr_auto] items-end gap-2">
+              <div key={i} className="grid grid-cols-[110px_1fr] items-end gap-2 max-sm:border-b max-sm:border-ink-900/[0.07] max-sm:pb-4 max-sm:last:border-0 max-sm:last:pb-0 sm:grid-cols-[110px_1fr_auto]">
                 <Field label="Friends" htmlFor={`ms-c${i}`}><NumberInput id={`ms-c${i}`} value={m.count} min={1} onChange={(count) => set({ milestones: p.milestones.map((x, j) => (j === i ? { ...x, count } : x)) })} /></Field>
-                <Field label="Perk" htmlFor={`ms-p${i}`}><Input id={`ms-p${i}`} value={m.perk} onChange={(e) => set({ milestones: p.milestones.map((x, j) => (j === i ? { ...x, perk: e.target.value } : x)) })} /></Field>
-                <button type="button" onClick={() => set({ milestones: p.milestones.filter((_, j) => j !== i) })} className="mb-1 rounded-lg p-2.5 text-mist-400 hover:bg-red-50 hover:text-red-600" aria-label="Remove perk"><Trash className="h-4 w-4" /></button>
+                <Field label="Perk" htmlFor={`ms-p${i}`} className="max-sm:order-last max-sm:col-span-2"><Input id={`ms-p${i}`} value={m.perk} onChange={(e) => set({ milestones: p.milestones.map((x, j) => (j === i ? { ...x, perk: e.target.value } : x)) })} /></Field>
+                <button type="button" onClick={() => set({ milestones: p.milestones.filter((_, j) => j !== i) })} className="mb-0.5 grid h-11 w-10 place-items-center justify-self-end rounded-lg text-ink-500 hover:bg-red-50 hover:text-red-600" aria-label="Remove perk"><Trash className="h-4 w-4" /></button>
               </div>
             ))}
-            {!p.milestones.length && <p className="text-sm text-mist-500">No extra perks. Add one to reward customers who refer often.</p>}
+            {!p.milestones.length && <p className="text-[15px] sm:text-sm text-ink-500">No extra perks. Add one to reward customers who refer often.</p>}
           </div>
         </Section>
         <Section title="Your terms" description="One per line. Shown on the referral page under the rules worked out from the values above.">

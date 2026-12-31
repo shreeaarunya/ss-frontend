@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CalendarCheck, Check, Copy, ExternalLink, FileText, Mail, MessageCircle, Paperclip, Phone, Trash, CircleX } from 'lucide-react';
 import type { Lead, LeadStatus } from '@/types';
-import { useDB } from '@/store/db';
+import { emailOf, useDB } from '@/store/db';
+import { useFeatures } from '@/store/features';
 import { toast } from '@/store/ui';
 import { useTitle } from '@/lib/hooks';
 import { cn, copyText, formatDateTime, formatDay, formatINR, formatPhone, plural, telHref, timeAgo, waLink } from '@/lib/utils';
@@ -12,13 +13,14 @@ import { SIZE_LABELS, SERVICE_NAMES, PROPERTY_TYPES, ELECTRICAL_JOBS, SECURITY_S
 import { kitFacts } from '@/lib/pricing/kit';
 import { estimatePrice, optionName } from '@/lib/quote';
 import { SOURCE_LABELS } from '@/lib/insights';
-import { Button, ButtonA } from '@/components/ui/Button';
+import { Button, ButtonA, buttonClass } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Feedback';
 import { Modal } from '@/components/ui/Overlay';
 import { Textarea, Input } from '@/components/ui/Field';
 import { SlotPicker } from '@/components/site/SlotPicker';
 import { WhatsAppIcon } from '@/components/brand/Brand';
-import { KV, LEAD_STATUS, PageHeader, Section } from '../ui';
+import { EmailRow, KV, LEAD_STATUS, PageHeader, PriceLines, Section } from '../ui';
+import { sendsBy, told } from '../send';
 
 const LOST_REASONS = ['Price too high', 'Chose another installer', 'Postponed the work', 'No response', 'Outside our area'];
 
@@ -34,7 +36,7 @@ function ReferralRows({ lead }: { lead: Lead }) {
     <>
       <KV label="Referred by">
         {mine ? (
-          <Link to="/admin/referrals" className="hover:text-flame-600">{mine.referrer.name} <span className="font-mono text-mist-500">({mine.code})</span></Link>
+          <Link to="/admin/referrals" className="hover:text-flame-700">{mine.referrer.name} <span className="font-mono text-ink-500">({mine.code})</span></Link>
         ) : (
           <form className="flex gap-2" onSubmit={(e) => {
             e.preventDefault();
@@ -42,14 +44,14 @@ function ReferralRows({ lead }: { lead: Lead }) {
             if (err) toast({ tone: 'warning', title: err });
             else { toast({ title: 'Referral linked', description: 'The customer who referred gets their credit when this job is done.' }); setCode(''); }
           }}>
-            <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Friend’s code" className="h-9 min-w-0" aria-label="Referral code" />
+            <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Friend’s code" className="h-11 min-w-0" aria-label="Referral code" />
             <Button size="sm" variant="outline" type="submit" disabled={!code.trim()}>Link</Button>
           </form>
         )}
       </KV>
       <KV label="Their referral code">
         <span className="font-mono">{lead.referralCode}</span>
-        {st.friends > 0 && <span className="ml-2 text-mist-500">· {plural(st.friends, 'friend')} referred{st.available > 0 ? `, ${formatINR(st.available)} credit to use` : ''}</span>}
+        {st.friends > 0 && <span className="ml-2 text-ink-500">· {plural(st.friends, 'friend')} referred{st.available > 0 ? `, ${formatINR(st.available)} credit to use` : ''}</span>}
       </KV>
     </>
   );
@@ -61,13 +63,14 @@ export default function EnquiryDetail() {
   const nav = useNavigate();
   const lead = state.leads.find((l) => l.id === id);
   useTitle(lead ? `${lead.name} · ${lead.ref}` : 'Enquiry');
+  const features = useFeatures();
   const [note, setNote] = useState('');
   const [visitOpen, setVisitOpen] = useState(false);
   const [lostOpen, setLostOpen] = useState(false);
   const [lostReason, setLostReason] = useState(LOST_REASONS[0]);
   const [lostOther, setLostOther] = useState('');
   const quote = lead?.quoteId ? state.quotes.find((q) => q.id === lead.quoteId) : undefined;
-  const notices = useMemo(() => (lead ? state.notices.filter((n) => n.body.includes(lead.ref) || n.to.replace(/\D/g, '').endsWith(lead.phone)) : []), [state.notices, lead]);
+  const notices = useMemo(() => (lead ? state.notices.filter((n) => n.body.includes(lead.ref) || n.to === lead.email || n.to.replace(/\D/g, '').endsWith(lead.phone)) : []), [state.notices, lead]);
 
   if (!lead) {
     return (
@@ -79,6 +82,8 @@ export default function EnquiryDetail() {
   }
 
   const s = state.settings;
+  const address = emailOf(state, lead);
+  const by = sendsBy(features, address);
   const e = lead.estimate;
   const i = lead.input;
   const statuses: LeadStatus[] = ['new', 'contacted', 'visit', 'quoted', 'won', 'lost'];
@@ -113,7 +118,7 @@ export default function EnquiryDetail() {
     <>
       <PageHeader
         back={{ to: '/admin/enquiries', label: 'Enquiries' }}
-        title={<span className="flex flex-wrap items-center gap-3">{lead.name}{lead.company && <span className="text-mist-400">· {lead.company}</span>}</span>}
+        title={<>{lead.name}{lead.company && <span className="font-normal text-ink-500"> · {lead.company}</span>}</>}
         description={`${lead.ref} · ${SERVICE_NAMES[lead.service]} · received ${formatDateTime(lead.createdAt)} (${timeAgo(lead.createdAt)})`}
         actions={
           <>
@@ -125,56 +130,48 @@ export default function EnquiryDetail() {
       />
 
       {/* status pipeline */}
-      <div className="mb-6 flex flex-wrap items-center gap-2 rounded-2xl border border-mist-200 bg-white p-2">
+      <div className="mb-5 grid grid-cols-3 gap-1 rounded-2xl border border-ink-900/[0.08] bg-white p-1.5 sm:mb-6 sm:grid-cols-6" role="group" aria-label="Status of this enquiry">
         {statuses.map((st) => {
           const active = lead.status === st;
           return (
             <button
               key={st}
               type="button"
+              aria-pressed={active}
               onClick={() => (st === 'lost' ? setLostOpen(true) : state.setLeadStatus(lead.id, st))}
-              className={cn('flex-1 rounded-xl px-3 py-2 text-sm font-semibold transition', active ? (st === 'lost' ? 'bg-mist-700 text-white' : st === 'won' ? 'bg-emerald-600 text-white' : 'bg-ink-950 text-white') : 'text-mist-500 hover:bg-mist-100 hover:text-ink-900')}
+              className={cn('min-h-[44px] rounded-xl px-2 text-[15px] font-medium transition sm:min-h-[40px] sm:text-sm', active ? (st === 'lost' ? 'bg-ink-500 text-white' : st === 'won' ? 'bg-emerald-700 text-white' : 'bg-ink-900 text-white') : 'text-ink-600 hover:bg-mist-100 hover:text-ink-950')}
             >
               {LEAD_STATUS[st].label}
             </button>
           );
         })}
       </div>
-      {lead.status === 'lost' && lead.lostReason && <p className="-mt-3 mb-6 text-sm text-mist-500">Lost: {lead.lostReason}</p>}
+      {lead.status === 'lost' && lead.lostReason && <p className="-mt-3 mb-6 text-[15px] sm:text-sm text-ink-500">Lost: {lead.lostReason}</p>}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-6">
+      <div className="grid gap-5 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="space-y-5 sm:space-y-6">
           {(lead.urgent || lead.message) && (
             <Section title={lead.urgent ? 'Urgent request' : 'Message'}>
               <p className={cn('text-[15px] leading-relaxed', lead.urgent ? 'font-semibold text-red-800' : 'text-ink-800')}>{lead.message}</p>
               {lead.attachments && lead.attachments.length > 0 && (
-                <ul className="mt-3 flex flex-wrap gap-2">{lead.attachments.map((a) => <li key={a} className="inline-flex items-center gap-1.5 rounded-full bg-mist-100 px-3 py-1 text-sm"><Paperclip className="h-3.5 w-3.5" />{a}</li>)}</ul>
+                <ul className="mt-3 flex flex-wrap gap-2">{lead.attachments.map((a) => <li key={a} className="inline-flex items-center gap-1.5 rounded-full bg-mist-100 px-3 py-1 text-[15px] sm:text-sm"><Paperclip className="h-3.5 w-3.5" />{a}</li>)}</ul>
               )}
             </Section>
           )}
 
           {e && (
-            <Section title={e.summary} description={`${e.custom ? 'CCTV package' : 'Website estimate'} · ${optionName(e, state.estimator.tiers)}`} actions={<span className="text-2xl font-semibold tracking-[-0.035em]">{estimatePrice(e)}</span>}>
+            <Section title={e.summary} description={`${e.custom ? 'CCTV package' : 'Website estimate'} · ${optionName(e, state.estimator.tiers)}`} actions={<span className="text-[22px] font-semibold tracking-[-0.03em] text-ink-950">{estimatePrice(e)}</span>}>
               {requirement.length > 0 && (
-                <dl className="mb-5 grid gap-x-8 gap-y-1 rounded-xl bg-mist-50 p-4 sm:grid-cols-2">
-                  {requirement.map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-1 text-sm"><dt className="text-mist-500">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}
+                <dl className="mb-4 grid gap-x-8 gap-y-1 rounded-xl bg-mist-50 px-4 py-3 sm:mb-5 sm:grid-cols-2">
+                  {requirement.map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-1 text-[15px] sm:text-sm"><dt className="text-ink-500">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}
                 </dl>
               )}
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] text-sm">
-                  <thead><tr className="border-b border-mist-200 text-left text-xs uppercase tracking-wider text-mist-500"><th className="py-2 font-semibold">Item</th><th className="py-2 text-right font-semibold">Qty</th><th className="py-2 text-right font-semibold">Rate</th><th className="py-2 text-right font-semibold">Amount</th></tr></thead>
-                  <tbody className="divide-y divide-mist-100">
-                    {e.lines.map((l, k) => (
-                      <tr key={k}><td className="py-2 pr-3">{l.name}{l.detail && <span className="block text-xs text-mist-500">{l.detail}</span>}</td><td className="py-2 text-right tabular-nums">{l.qty} {l.unit}</td><td className="py-2 text-right tabular-nums">{formatINR(l.rate)}</td><td className="py-2 text-right font-semibold tabular-nums">{formatINR(l.amount)}</td></tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="mt-4 flex flex-wrap justify-end gap-x-6 gap-y-1 text-sm">
-                <span className="text-mist-500">Subtotal <span className="font-semibold text-ink-900">{formatINR(e.subtotal)}</span></span>
-                {e.discount > 0 && <span className="text-mist-500">Discount <span className="font-semibold text-emerald-700">-{formatINR(e.discount)}</span></span>}
-                <span className="text-mist-500">{e.gstIncluded ? 'GST (included)' : 'GST'} <span className="font-semibold text-ink-900">{formatINR(e.gst)}</span></span>
-                <span className="text-mist-500">Total <span className="font-semibold text-ink-900">{formatINR(e.total)}</span></span>
+              <PriceLines lines={e.lines} />
+              <div className="mt-3 flex flex-wrap justify-end gap-x-6 gap-y-1 border-t border-ink-900/10 pt-3 text-[15px] sm:text-sm">
+                <span className="text-ink-500">Subtotal <span className="font-semibold text-ink-900">{formatINR(e.subtotal)}</span></span>
+                {e.discount > 0 && <span className="text-ink-500">Discount <span className="font-semibold text-emerald-700">-{formatINR(e.discount)}</span></span>}
+                <span className="text-ink-500">{e.gstIncluded ? 'GST (included)' : 'GST'} <span className="font-semibold text-ink-900">{formatINR(e.gst)}</span></span>
+                <span className="text-ink-500">Total <span className="font-semibold text-ink-900">{formatINR(e.total)}</span></span>
               </div>
             </Section>
           )}
@@ -183,11 +180,11 @@ export default function EnquiryDetail() {
             <div className="space-y-3">
               {lead.notes.map((n) => (
                 <div key={n.id} className="rounded-xl bg-amber-50/60 p-3 ring-1 ring-amber-100">
-                  <p className="text-sm text-ink-900">{n.text}</p>
-                  <p className="mt-1 text-xs text-mist-500">{n.by} · {formatDateTime(n.at)}</p>
+                  <p className="text-[15px] sm:text-sm text-ink-900">{n.text}</p>
+                  <p className="mt-1 text-[13px] text-ink-500">{n.by} · {formatDateTime(n.at)}</p>
                 </div>
               ))}
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <Textarea rows={2} value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="Add a note: site details, what the customer prefers…" />
                 <Button variant="dark" className="self-end" disabled={!note.trim()} onClick={() => { state.addLeadNote(lead.id, note.trim()); setNote(''); }}>Save</Button>
               </div>
@@ -195,23 +192,23 @@ export default function EnquiryDetail() {
           </Section>
 
           <Section title="Activity">
-            <ol className="relative space-y-4 border-l border-mist-200 pl-5">
+            <ol className="relative space-y-4 border-l border-ink-900/[0.1] pl-5">
               {[...lead.activity].reverse().map((a) => (
                 <li key={a.id} className="relative">
                   <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-mist-400 ring-4 ring-white" />
-                  <p className="text-sm text-ink-900">{a.text}</p>
-                  <p className="text-xs text-mist-500">{formatDateTime(a.at)}{a.by ? ` · ${a.by}` : ''}</p>
+                  <p className="text-[15px] sm:text-sm text-ink-900">{a.text}</p>
+                  <p className="text-[13px] text-ink-500">{formatDateTime(a.at)}{a.by ? ` · ${a.by}` : ''}</p>
                 </li>
               ))}
             </ol>
           </Section>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-5 sm:space-y-6">
           <Section title="Customer">
-            <div className="divide-y divide-mist-100">
-              <KV label="Phone"><a href={telHref(lead.phone)} className="hover:text-flame-600">{formatPhone(lead.phone)}</a></KV>
-              {lead.email && <KV label="Email"><a href={`mailto:${lead.email}`} className="inline-flex items-center gap-1 hover:text-flame-600"><Mail className="h-3.5 w-3.5" />{lead.email}</a></KV>}
+            <div className="divide-y divide-ink-900/[0.07]">
+              <KV label="Phone"><a href={telHref(lead.phone)} className="hover:text-flame-700">{formatPhone(lead.phone)}</a></KV>
+              <EmailRow key={lead.id} value={address} onSave={(email) => { state.updateLead(lead.id, { email }); toast({ title: email ? 'Email address saved' : 'Email address removed' }); }} />
               <KV label="Area">{lead.area}</KV>
               {lead.address && <KV label="Address">{lead.address}</KV>}
               <KV label="Source">{SOURCE_LABELS[lead.source]}</KV>
@@ -220,7 +217,7 @@ export default function EnquiryDetail() {
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <Button variant="outline" size="sm" icon={<Copy className="h-3.5 w-3.5" />} onClick={async () => toast({ title: (await copyText(customerLink(s, lead.token))) ? 'Customer link copied' : 'Could not copy', description: customerLink(s, lead.token) })}>Copy link</Button>
-              <a href={`/q/${lead.token}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-mist-300 text-sm font-semibold hover:bg-mist-50"><ExternalLink className="h-3.5 w-3.5" />Customer view</a>
+              <a href={`/q/${lead.token}`} target="_blank" rel="noopener noreferrer" className={buttonClass('outline', 'sm')}><ExternalLink className="h-3.5 w-3.5" />Customer view</a>
             </div>
           </Section>
 
@@ -228,51 +225,51 @@ export default function EnquiryDetail() {
             {lead.visit && lead.visit.status !== 'cancelled' ? (
               <div>
                 <p className="text-2xl font-semibold tracking-[-0.03em] text-ink-950">{formatDay(lead.visit.date)}</p>
-                <p className="text-sm text-mist-600">{lead.visit.slot} · {lead.area}</p>
+                <p className="text-[15px] sm:text-sm text-ink-600">{lead.visit.slot} · {lead.area}</p>
                 <div className="mt-3 flex items-center gap-2">
                   {lead.visit.status === 'done' ? <Badge tone="green" dot>Done</Badge> : (
                     <>
                       <Button size="sm" variant="soft" icon={<Check className="h-3.5 w-3.5" />} onClick={() => { state.updateLead(lead.id, { visit: { ...lead.visit!, status: 'done' }, activity: [...lead.activity, { id: `v${Date.now()}`, at: new Date().toISOString(), text: 'Site visit done', by: s.ownerName }] }); toast({ title: 'Visit marked done', description: 'Next: send the final quotation.' }); }}>Mark done</Button>
-                      <Button size="sm" variant="ghost" onClick={() => state.cancelVisit(lead.id)}>Cancel</Button>
+                      <Button size="sm" variant="ghost" onClick={() => state.cancelVisit(lead.id, 'owner')}>Cancel</Button>
                     </>
                   )}
                 </div>
               </div>
             ) : (
-              <p className="text-sm text-mist-500">No visit booked. Book one here or let the customer pick a slot from their link.</p>
+              <p className="text-[15px] sm:text-sm text-ink-500">No visit booked. Book one here or let the customer pick a slot from their link.</p>
             )}
           </Section>
 
           {quote && (
             <Section title="Quotation">
-              <Link to={`/admin/quotes/${quote.id}`} className="flex items-center justify-between rounded-xl border border-mist-200 p-3 hover:bg-mist-50">
-                <span><span className="block font-semibold">{quote.number}</span><span className="text-xs text-mist-500">Version {quote.version} · {quote.status}</span></span>
-                <ExternalLink className="h-4 w-4 text-mist-400" />
+              <Link to={`/admin/quotes/${quote.id}`} className="flex min-h-[60px] items-center justify-between gap-3 rounded-xl border border-ink-900/[0.1] px-4 py-3 hover:bg-mist-50">
+                <span><span className="block font-semibold">{quote.number}</span><span className="text-[13px] text-ink-500">Version {quote.version} · {quote.status}</span></span>
+                <ExternalLink className="h-4 w-4 text-ink-500" />
               </Link>
             </Section>
           )}
 
           <Section title="Messages sent" description="WhatsApp and email alerts for this enquiry.">
-            {notices.length === 0 ? <p className="text-sm text-mist-500">None yet.</p> : (
+            {notices.length === 0 ? <p className="text-[15px] sm:text-sm text-ink-500">None yet.</p> : (
               <ul className="space-y-2">
                 {notices.slice(0, 6).map((n) => (
-                  <li key={n.id} className="flex items-start gap-2.5 text-sm">
+                  <li key={n.id} className="flex items-start gap-2.5 text-[15px] sm:text-sm">
                     {n.channel === 'whatsapp' ? <WhatsAppIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#15803d]" /> : n.channel === 'email' ? <Mail className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" /> : <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-flame-500" />}
-                    <span className="min-w-0"><span className="block truncate font-medium">{n.title}</span><span className="text-xs text-mist-500">To {n.audience === 'owner' ? 'you' : 'customer'} · {timeAgo(n.at)}</span></span>
+                    <span className="min-w-0"><span className="block truncate font-medium">{n.title}</span><span className="text-[13px] text-ink-500">To {n.audience === 'owner' ? 'you' : 'customer'} · {timeAgo(n.at)}</span></span>
                   </li>
                 ))}
               </ul>
             )}
           </Section>
 
-          <button type="button" onClick={() => { if (window.confirm(`Delete enquiry ${lead.ref}? This cannot be undone.`)) { state.deleteLead(lead.id); nav('/admin/enquiries'); } }} className="inline-flex items-center gap-2 text-sm font-semibold text-mist-400 hover:text-red-600">
+          <button type="button" onClick={() => { if (window.confirm(`Delete enquiry ${lead.ref}? This cannot be undone.`)) { state.deleteLead(lead.id); nav('/admin/enquiries'); } }} className="inline-flex h-11 items-center gap-2 px-1 text-[15px] sm:text-sm font-medium text-ink-500 hover:text-red-600">
             <Trash className="h-4 w-4" />Delete enquiry
           </button>
         </div>
       </div>
 
-      <Modal open={visitOpen} onClose={() => setVisitOpen(false)} title={`Site visit for ${lead.name}`} description="The customer gets a WhatsApp confirmation.">
-        <SlotPicker current={lead.visit && lead.visit.status === 'booked' ? { date: lead.visit.date, slot: lead.visit.slot } : undefined} onPick={(d, slot) => { state.bookVisit(lead.id, d, slot, 'owner'); setVisitOpen(false); toast({ title: 'Visit booked', description: `${formatDay(d)} at ${slot}` }); }} />
+      <Modal open={visitOpen} onClose={() => setVisitOpen(false)} title={`Site visit for ${lead.name}`} description={by === 'whatsapp' ? 'The customer gets a WhatsApp confirmation.' : by === 'email' ? `The confirmation goes to ${address}.` : 'There is no email address for the confirmation, so please tell the customer yourself.'}>
+        <SlotPicker current={lead.visit && lead.visit.status === 'booked' ? { date: lead.visit.date, slot: lead.visit.slot } : undefined} onPick={(d, slot) => { const sent = state.bookVisit(lead.id, d, slot, 'owner'); setVisitOpen(false); toast({ title: `Visit booked for ${formatDay(d)} at ${slot}`, ...told(sent, lead.name) }); }} />
       </Modal>
       <Modal
         open={lostOpen}
@@ -283,8 +280,8 @@ export default function EnquiryDetail() {
       >
         <div className="space-y-2">
           {[...LOST_REASONS, 'Other'].map((r) => (
-            <label key={r} className="flex cursor-pointer items-center gap-3 rounded-xl border border-mist-200 px-4 py-3 text-sm hover:bg-mist-50">
-              <input type="radio" name="lost" checked={lostReason === r} onChange={() => setLostReason(r)} className="accent-flame-500" />{r}
+            <label key={r} className="flex cursor-pointer items-center gap-3 rounded-xl border border-ink-900/[0.1] px-4 py-3 text-[15px] sm:text-sm hover:bg-mist-50">
+              <input type="radio" name="lost" checked={lostReason === r} onChange={() => setLostReason(r)} className="h-5 w-5 accent-flame-500" />{r}
             </label>
           ))}
           {lostReason === 'Other' && <Input value={lostOther} onChange={(ev) => setLostOther(ev.target.value)} placeholder="Reason" />}

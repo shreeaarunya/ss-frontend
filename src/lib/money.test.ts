@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_AREAS, SAMPLE_COUPONS, SAMPLE_ESTIMATOR, SAMPLE_PRICE_ITEMS } from '@/data/catalog';
 import { defaultInput } from '@/lib/pricing/defaults';
 import { estimate, estimateAllTiers, storageNeededTB, type PricingContext } from '@/lib/pricing/engine';
-import { breakdown, linesFromEstimate, totalsFor } from '@/lib/quote';
+import { breakdown, invoiceStatus, linesFromEstimate, nextPayment, totalsFor } from '@/lib/quote';
 import { amountInWords, formatClock, normalizePhone } from '@/lib/utils';
-import type { QuoteLine, ServiceId } from '@/types';
+import type { Invoice, Quote, QuoteLine, ServiceId } from '@/types';
 
 const ctx: PricingContext = { items: SAMPLE_PRICE_ITEMS, config: SAMPLE_ESTIMATOR, areas: SAMPLE_AREAS, coupons: SAMPLE_COUPONS };
 const line = (qty: number, rate: number, gst = 18): QuoteLine => ({ id: 'x', name: 'Item', hsn: '9954', qty, unit: 'pc', rate, gst, cost: 0 });
@@ -100,6 +100,39 @@ describe('quotation totals', () => {
     expect(t.taxable).toBe(1500);
     expect(t.gst).toBeCloseTo(270, 2);
     expect(totalsFor([line(1, 100)], 1000).taxable).toBe(0);
+  });
+});
+
+describe('what the customer pays next', () => {
+  const doc = { lines: [line(1, 10000)], discount: 0, gstIncluded: true };
+  const quote = { ...doc, id: 'q', status: 'accepted' } as unknown as Quote;
+  const invoice = (paid: number, extra: Partial<Invoice> = {}) =>
+    ({ ...doc, id: 'i', number: 'INV-1', date: '2027-01-01', dueDate: '2027-01-08', payments: paid ? [{ id: 'p', at: '2027-01-01', amount: paid, mode: 'UPI' }] : [], ...extra }) as unknown as Invoice;
+  const day = (d: number) => new Date(2027, 0, d, 12);
+  const next = (inv: Invoice | undefined, finished: boolean, percent = 75, now = day(2)) => nextPayment(quote, inv, finished, percent, now);
+
+  it('asks for the advance until it is paid, also when the invoice was made early', () => {
+    expect(next(undefined, false)).toEqual({ kind: 'advance', amount: 7500 });
+    expect(next(invoice(0), false)).toEqual({ kind: 'advance', amount: 7500 });
+  });
+
+  it('asks for the balance after the advance, and for all of it when nothing was paid', () => {
+    expect(next(invoice(7500), false)).toEqual({ kind: 'balance', amount: 2500 });
+    expect(next(invoice(0), true)).toEqual({ kind: 'balance', amount: 10000 });
+    expect(next(invoice(0, { remindedAt: '2027-01-02' }), false)).toEqual({ kind: 'balance', amount: 10000 });
+    expect(next(invoice(0), false, 75, day(9))).toEqual({ kind: 'balance', amount: 10000 });
+  });
+
+  it('asks for nothing when all is paid, the invoice is still to come, or no advance is taken', () => {
+    expect(next(invoice(10000), true)).toBeUndefined();
+    expect(next(undefined, true)).toBeUndefined();
+    expect(next(undefined, false, 0)).toBeUndefined();
+  });
+
+  it('counts an invoice as overdue from the day after its date', () => {
+    expect(invoiceStatus(invoice(0), day(8))).toBe('unpaid');
+    expect(invoiceStatus(invoice(7500), day(8))).toBe('partly paid');
+    expect(invoiceStatus(invoice(7500), day(9))).toBe('overdue');
   });
 });
 

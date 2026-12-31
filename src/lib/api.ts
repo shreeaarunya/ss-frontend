@@ -16,7 +16,9 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init: { method?: 'GET' | 'POST' | 'PUT' | 'DELETE'; body?: unknown; admin?: boolean; signal?: AbortSignal } = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  // No extra headers on plain requests: the HTML already fetches /public/site ahead (vite-pages.ts), and
+  // the browser only uses that answer for an identical request.
+  const headers: Record<string, string> = {};
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   const t = init.admin ? adminToken.get() : null;
   if (t) headers.Authorization = `Bearer ${t}`;

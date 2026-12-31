@@ -5,7 +5,7 @@ import { useTitle } from '@/lib/hooks';
 import { formatINR } from '@/lib/utils';
 import { Tabs } from '@/components/ui/Controls';
 import { Badge } from '@/components/ui/Feedback';
-import { DataTable, PageHeader, SearchInput, StatCard } from '../ui';
+import { DataTable, PageHeader, SearchInput, StatCard, Stats } from '../ui';
 
 export default function Stock() {
   useTitle('Stock');
@@ -21,13 +21,13 @@ export default function Stock() {
 
   return (
     <>
-      <PageHeader title="Stock" description="What’s in the store, at cost. Adjust counts as material comes in or goes out to jobs." />
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <PageHeader title="Stock" hint="What’s in the store, at cost. Adjust counts as material comes in or goes out to jobs." />
+      <Stats>
         <StatCard label="Items tracked" value={physical.filter((i) => i.stock > 0).length} sub={`${physical.length} items in the price list`} />
         <StatCard label="Running low" value={low.length} sub="At or below the minimum you set" />
         <StatCard label="Stock value at cost" value={formatINR(value)} />
-      </div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      </Stats>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <Tabs value={tab} onChange={setTab} items={[{ value: 'all', label: 'All items', count: physical.length }, { value: 'low', label: 'Running low', count: low.length }]} />
         <SearchInput value={q} onChange={setQ} placeholder="Search items" />
       </div>
@@ -36,20 +36,20 @@ export default function Stock() {
         rows={rows}
         rowKey={(i) => i.id}
         columns={[
-          { key: 'n', header: 'Item', cell: (i) => <div><p className="font-medium">{i.name}</p><p className="text-xs text-mist-500">{i.category}{i.tier !== 'all' ? ` · ${tiers[i.tier].name}` : ''}</p></div> },
+          { key: 'n', header: 'Item', cell: (i) => <div><p className="font-medium">{i.name}</p><p className="text-[13px] text-ink-500">{i.category}{i.tier !== 'all' ? ` · ${tiers[i.tier].name}` : ''}</p></div> },
           {
-            key: 's', header: 'In stock', align: 'center',
+            key: 's', header: 'In stock', align: 'center', phone: 'actions',
             cell: (i) => (
               <div className="inline-flex items-center gap-1.5">
-                <button type="button" onClick={() => adjust(i.id, -1)} className="grid h-7 w-7 place-items-center rounded-lg border border-mist-200 hover:bg-mist-50" aria-label={`One less ${i.name}`}><Minus className="h-3.5 w-3.5" /></button>
-                <span className="w-12 text-center font-semibold tabular-nums">{i.stock} <span className="text-xs font-normal text-mist-400">{i.unit}</span></span>
-                <button type="button" onClick={() => adjust(i.id, i.unit === 'm' ? 10 : 1)} className="grid h-7 w-7 place-items-center rounded-lg border border-mist-200 hover:bg-mist-50" aria-label={`More ${i.name}`}><Plus className="h-3.5 w-3.5" /></button>
+                <button type="button" onClick={() => adjust(i.id, -1)} className="grid h-11 w-11 place-items-center rounded-full border border-ink-900/[0.12] bg-white text-ink-800 hover:bg-mist-50 sm:h-8 sm:w-8" aria-label={`One less ${i.name}`}><Minus className="h-4 w-4" /></button>
+                <span className="min-w-[3.5rem] text-center font-semibold tabular-nums">{i.stock} <span className="text-[13px] font-normal text-ink-500">{i.unit}</span></span>
+                <button type="button" onClick={() => adjust(i.id, i.unit === 'm' ? 10 : 1)} className="grid h-11 w-11 place-items-center rounded-full border border-ink-900/[0.12] bg-white text-ink-800 hover:bg-mist-50 sm:h-8 sm:w-8" aria-label={`More ${i.name}`}><Plus className="h-4 w-4" /></button>
               </div>
             ),
           },
-          { key: 'm', header: 'Minimum', align: 'right', cell: (i) => <span className="tabular-nums text-mist-600">{i.minStock || '—'}</span> },
+          { key: 'm', header: 'Minimum', align: 'right', phone: 'meta', cell: (i) => <span className="tabular-nums text-ink-600">{i.minStock || '—'}</span> },
           { key: 'st', header: 'Status', cell: (i) => (i.stock === 0 ? <Badge tone="neutral">None</Badge> : i.minStock > 0 && i.stock <= i.minStock ? <Badge tone="red" dot>Low</Badge> : <Badge tone="green" dot>OK</Badge>) },
-          { key: 'v', header: 'Value at cost', align: 'right', cell: (i) => <span className="tabular-nums">{formatINR(i.stock * i.cost)}</span> },
+          { key: 'v', header: 'Value at cost', align: 'right', phone: 'hide', cell: (i) => <span className="tabular-nums">{formatINR(i.stock * i.cost)}</span> },
         ]}
       />
     </>

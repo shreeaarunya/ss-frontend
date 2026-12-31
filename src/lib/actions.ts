@@ -78,7 +78,7 @@ export async function loadHub(token: string): Promise<boolean> {
 }
 
 export async function bookVisit(token: string, leadId: string, date: string, slot: string): Promise<void> {
-  if (PREVIEW) return useDB.getState().bookVisit(leadId, date, slot);
+  if (PREVIEW) return void useDB.getState().bookVisit(leadId, date, slot);
   mergeRecords(await api<Records>(`${hubPath(token)}/visit`, { body: { date, slot } }));
 }
 

@@ -7,7 +7,7 @@ import type {
 import { estimate, type PricingContext } from '@/lib/pricing/engine';
 import { defaultInput } from '@/lib/pricing/defaults';
 import { changeKit, defaultKit } from '@/lib/pricing/kit';
-import { addDays, addMonths, dayKey, iso, pad, token, uid } from '@/lib/utils';
+import { addDays, addMonths, dayKey, formatDay, iso, pad, token, uid } from '@/lib/utils';
 import { linesFromEstimate, optionName, totalsFor, totalsOf } from '@/lib/quote';
 import { checklistFor, devicesFromLines } from '@/lib/jobs';
 import { referralCode, rewardFor } from '@/lib/referrals';
@@ -148,7 +148,7 @@ export function buildDemo(ctx: PricingContext, s: Settings, nowMs = Date.now()):
     if (sp.visit) {
       const d = at(addDays(new Date(nowMs), sp.visit.inDays), 10);
       visit = { date: dayKey(d), slot: sp.visit.slot, status: sp.visit.status ?? 'booked' };
-      activity.push(act(new Date(sp.created.getTime() + 3 * 3600000), `Site visit booked for ${dayKey(d)} at ${sp.visit.slot}`));
+      activity.push(act(new Date(sp.created.getTime() + 3 * 3600000), `Site visit booked for ${formatDay(d)} at ${sp.visit.slot}`));
       if (visit.status === 'done') activity.push(act(at(d, 13), 'Site visit done, measurements taken', s.ownerName));
     }
     const lead: Lead = {
@@ -308,31 +308,18 @@ export function buildDemo(ctx: PricingContext, s: Settings, nowMs = Date.now()):
   // ---- alerts -------------------------------------------------------------------
   const notices: Notice[] = [];
   const tierName = (l: Lead) => (l.estimate ? optionName(l.estimate, ctx.config.tiers) : undefined);
-  const push = (n: Omit<Notice, 'id' | 'status'>) => notices.push({ ...n, id: uid('nt_'), status: 'sent' });
-  for (const k of ['ramesh', 'nilesh', 'vikram']) {
-    const lead = L[k];
-    const when = lead.createdAt;
-    const email = msg.ownerEnquiryEmail(lead, s, tierName(lead));
-    push({ at: when, channel: 'whatsapp', audience: 'owner', to: s.ownerWhatsapp, title: lead.urgent ? `URGENT ${lead.ref}` : `New enquiry ${lead.ref}`, body: msg.ownerEnquiryText(lead, s, tierName(lead)), read: false });
-    push({ at: when, channel: 'email', audience: 'owner', to: s.alertEmail, title: email.subject, body: email.body, read: false });
-    push({ at: when, channel: 'push', audience: 'owner', to: 'Admin app', title: lead.urgent ? `Urgent: ${lead.name}, ${lead.area}` : `New enquiry from ${lead.name}`, body: lead.estimate ? `${lead.estimate.summary} · ${lead.area}` : lead.message ?? lead.area, read: k !== 'vikram' });
-    push({ at: when, channel: 'whatsapp', audience: 'customer', to: lead.phone, title: `Confirmation to ${lead.name}`, body: msg.customerEnquiryText(lead, s), read: true });
-  }
+  const add = (at: string, list: msg.NewNotice[], unread = false) =>
+    list.forEach((n) => notices.push({ ...n, id: uid('nt_'), at, status: n.channel === 'push' ? 'sent' : n.channel === 'whatsapp' ? 'read' : 'delivered', read: !(unread && n.channel === 'push') }));
+  for (const k of ['ramesh', 'nilesh', 'vikram']) add(L[k].createdAt, msg.enquiryNotices(L[k], s, tierName(L[k])), k !== 'ramesh');
   const pv = L.prakash;
-  push({ at: iso(new Date(new Date(pv.createdAt).getTime() + 3 * 3600000)), channel: 'whatsapp', audience: 'owner', to: s.ownerWhatsapp, title: `Site visit booked ${pv.ref}`, body: msg.visitOwnerText(pv, pv.visit!, s), read: true });
-  push({ at: iso(new Date(new Date(pv.createdAt).getTime() + 3 * 3600000)), channel: 'whatsapp', audience: 'customer', to: pv.phone, title: `Visit confirmation to ${pv.name}`, body: msg.visitCustomerText(pv, pv.visit!, s), read: true });
+  add(iso(new Date(new Date(pv.createdAt).getTime() + 3 * 3600000)), msg.visitNotices(pv, pv.visit!, s));
   const qs = qOf('sneha');
-  push({ at: qs.sentAt!, channel: 'whatsapp', audience: 'customer', to: qs.customer.phone, title: `Quotation ${qs.number} to ${qs.customer.name}`, body: msg.quoteCustomerText(qs, s), read: true });
-  const tk = tickets[2];
-  push({ at: tk.createdAt, channel: 'whatsapp', audience: 'owner', to: s.ownerWhatsapp, title: `Service request ${tk.number}`, body: msg.ticketOwnerText(tk), read: false });
-  push({ at: tk.createdAt, channel: 'whatsapp', audience: 'customer', to: tk.customer.phone, title: `Request confirmation to ${tk.customer.name}`, body: msg.ticketCustomerText(tk, s), read: true });
+  add(qs.sentAt!, msg.toCustomer(msg.quotationMessage(qs, s), qs.customer, `Quotation ${qs.number} to ${qs.customer.name}`));
+  add(tickets[2].createdAt, msg.ticketNotices(tickets[2], s), true);
   const nine = new Date(nowMs);
   nine.setHours(9, 0, 0, 0);
   if (nine.getTime() > nowMs) nine.setDate(nine.getDate() - 1);
-  push({
-    at: iso(nine), channel: 'whatsapp', audience: 'owner', to: s.ownerWhatsapp, title: 'Daily summary', read: true,
-    body: msg.dailySummaryText({ newEnquiries: 2, urgent: 0, visitsToday: [], jobsToday: [], followUps: 3, amcDue: 1, openTickets: 2, dueAmount: 0 }, s, nine),
-  });
+  add(iso(nine), [msg.dailySummaryNotice({ newEnquiries: 2, urgent: 0, visitsToday: [], jobsToday: [], followUps: 3, amcDue: 1, openTickets: 2, dueAmount: 0 }, s, nine)]);
   notices.sort((a, b) => b.at.localeCompare(a.at));
 
   return {

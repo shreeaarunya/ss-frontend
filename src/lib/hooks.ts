@@ -1,14 +1,24 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { pricingContext, useDB } from '@/store/db';
 import type { PricingContext } from './pricing/engine';
 
-export function useTitle(title: string) {
+/** Whether a media query matches, kept up to date when the window changes. */
+export function useMediaQuery(query: string): boolean {
+  const [hit, setHit] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
-    const prev = document.title;
-    document.title = title ? `${title} · Sutar Solutions` : 'Sutar Solutions · Electrical, CCTV and Security Solutions in Goa';
-    return () => {
-      document.title = prev;
-    };
+    const m = window.matchMedia(query);
+    const on = () => setHit(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, [query]);
+  return hit;
+}
+
+/** The tab title of an admin page or a private page. The public pages have theirs in src/data/pages.ts. */
+export function useTitle(title?: string) {
+  useEffect(() => {
+    if (title) document.title = `${title} · Sutar Solutions`;
   }, [title]);
 }
 

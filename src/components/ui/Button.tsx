@@ -7,12 +7,12 @@ export type ButtonVariant = 'primary' | 'accent' | 'dark' | 'outline' | 'ghost' 
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'xl' | 'icon' | 'icon-sm';
 
 const base =
-  'group/btn inline-flex items-center justify-center gap-2 rounded-full font-medium tracking-[-0.01em] transition duration-200 select-none whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-flame-500/60 focus-visible:ring-offset-2 active:scale-[0.98]';
+  'group/btn inline-flex items-center justify-center gap-2 rounded-full font-medium tracking-[-0.01em] transition duration-200 select-none whitespace-nowrap [&>svg]:shrink-0 disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-flame-500/60 focus-visible:ring-offset-2 active:scale-[0.98]';
 
 const variants: Record<ButtonVariant, string> = {
   primary: 'bg-ink-900 text-white shadow-[0_8px_20px_-10px_rgba(11,45,54,0.6)] hover:bg-ink-800',
   accent: 'bg-flame-500 text-ink-950 shadow-[0_10px_24px_-12px_rgb(var(--accent-500)/0.9)] hover:bg-flame-400',
-  dark: 'bg-ink-950 text-white hover:bg-ink-800',
+  dark: 'bg-ink-900 text-white hover:bg-ink-800',
   outline: 'bg-white text-ink-900 ring-1 ring-inset ring-ink-900/15 hover:bg-mist-50 hover:ring-ink-900/25',
   ghost: 'text-ink-800 hover:bg-ink-900/[0.06]',
   whatsapp: 'bg-[#15803d] text-white hover:bg-[#166534]',
@@ -23,12 +23,12 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 const sizes: Record<ButtonSize, string> = {
-  sm: 'h-9 px-4 text-[13px]',
+  sm: 'h-10 px-4 text-[14px] lg:h-9 lg:text-[13px]',
   md: 'h-11 px-5 text-[15px]',
   lg: 'h-12 px-6 text-[16px]',
-  xl: 'h-14 px-8 text-[17px]',
-  icon: 'h-10 w-10',
-  'icon-sm': 'h-8 w-8',
+  xl: 'h-14 px-7 text-[17px] sm:px-8',
+  icon: 'h-11 w-11',
+  'icon-sm': 'h-10 w-10 lg:h-8 lg:w-8',
 };
 
 export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize = 'md', full?: boolean, className?: string) {

@@ -53,19 +53,19 @@ export default function PriceList() {
     <>
       <PageHeader
         title="Price list"
-        description="Every rate the estimator and quotations use. Changes reach the website immediately."
+        hint="Every rate the estimator and quotations use. Changes reach the website immediately."
         actions={
           <>
-            <Button variant="outline" icon={<Percent className="h-4 w-4" />} onClick={() => setBulk({ ...bulk, open: true })}>Change rates by %</Button>
-            <Button variant="outline" icon={<Upload className="h-4 w-4" />} onClick={() => setImportOpen(true)}>Import</Button>
-            <Button variant="outline" icon={<Download className="h-4 w-4" />} onClick={exportCsv}>Export</Button>
+            <Button variant="outline" icon={<Percent className="h-4 w-4 max-sm:hidden" />} onClick={() => setBulk({ ...bulk, open: true })}>Change rates by %</Button>
+            <Button variant="outline" className="max-sm:hidden" icon={<Upload className="h-4 w-4" />} onClick={() => setImportOpen(true)}>Import</Button>
+            <Button variant="outline" className="max-sm:hidden" icon={<Download className="h-4 w-4" />} onClick={exportCsv}>Export</Button>
             <Button icon={<Plus className="h-4 w-4" />} onClick={() => setEdit({ id: '', key: '', tier: 'all', category: 'CCTV', name: '', brand: '', unit: 'pc', rate: 0, cost: 0, gst: 18, hsn: '', active: true, stock: 0, minStock: 0 })}>Add item</Button>
           </>
         }
       />
       {open > 0 && (
-        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
-          <p><span className="font-semibold">{plural(open, 'rate')} to confirm.</span> The CCTV rates from your quotations are in. The marked ones are placeholders: change what is wrong and press Confirm on what is right. Costs and stock are samples until you fill them in.</p>
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-[15px] sm:text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+          <p className="leading-snug"><span className="font-semibold">{plural(open, 'rate')} to confirm.</span> The CCTV rates from your quotations are in. The marked ones are placeholders: change what is wrong and press Confirm on what is right. Costs and stock are samples until you fill them in.</p>
           <Button size="sm" variant="outline" className="shrink-0" onClick={() => setOnlyOpen((v) => !v)}>{onlyOpen ? 'Show every rate' : 'Show only these'}</Button>
         </div>
       )}
@@ -78,16 +78,16 @@ export default function PriceList() {
         rows={rows}
         rowKey={(i) => i.id}
         columns={[
-          { key: 'n', header: 'Item', cell: (i) => <div className={i.active ? '' : 'opacity-50'}><p className="max-w-[340px] truncate font-medium" title={i.name}>{i.name}</p><p className="text-xs text-mist-500">{i.category}{i.tier !== 'all' ? ` · ${tiers[i.tier as Tier].name}` : ''} · <span className="font-mono">{i.key}</span></p></div> },
-          { key: 'u', header: 'Unit', cell: (i) => <span className="text-mist-600">{i.unit}</span> },
-          { key: 'r', header: 'Rate ₹', align: 'right', cell: (i) => <input type="number" value={i.rate} min={0} onChange={(e) => state.upsertPriceItem({ ...i, rate: Number(e.target.value), check: undefined })} className={cn('w-24 rounded-lg border px-2 py-1.5 text-right font-semibold tabular-nums focus:border-flame-500 focus:outline-none', i.check ? 'border-amber-300 bg-amber-50' : 'border-mist-200')} aria-label={`Rate for ${i.name}`} /> },
-          { key: 'ok', header: '', cell: (i) => i.check ? <button type="button" onClick={() => state.upsertPriceItem({ ...i, check: undefined })} className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 transition hover:bg-amber-200" aria-label={`Confirm the rate for ${i.name}`}><Check className="h-3 w-3" strokeWidth={3} />Confirm</button> : null },
-          { key: 'c', header: 'Cost ₹', align: 'right', cell: (i) => <input type="number" value={i.cost} min={0} onChange={(e) => state.upsertPriceItem({ ...i, cost: Number(e.target.value) })} className="w-24 rounded-lg border border-mist-200 px-2 py-1.5 text-right tabular-nums text-mist-600 focus:border-flame-500 focus:outline-none" aria-label={`Cost for ${i.name}`} /> },
-          { key: 'm', header: 'Margin', align: 'right', cell: (i) => <span className="tabular-nums text-mist-600">{i.rate > 0 ? `${Math.round(((i.rate - i.cost) / i.rate) * 100)}%` : '—'}</span> },
-          { key: 'g', header: 'GST', align: 'right', cell: (i) => <span className="tabular-nums">{i.gst}%</span> },
-          { key: 'h', header: 'HSN/SAC', cell: (i) => <span className="font-mono text-xs text-mist-500">{i.hsn}</span> },
-          { key: 'a', header: 'Active', cell: (i) => <Switch checked={i.active} onChange={(v) => state.upsertPriceItem({ ...i, active: v })} /> },
-          { key: 'e', header: '', align: 'right', cell: (i) => <div className="flex justify-end gap-1"><button type="button" onClick={() => setEdit(i)} className="rounded-lg p-1.5 text-mist-400 hover:bg-mist-100 hover:text-ink-900" aria-label="Edit"><Pencil className="h-4 w-4" /></button></div> },
+          { key: 'n', header: 'Item', cell: (i) => <div className={i.active ? '' : 'opacity-50'}><p className="font-medium sm:max-w-[340px] sm:truncate" title={i.name}>{i.name}</p><p className="text-[13px] text-ink-500">{i.category}{i.tier !== 'all' ? ` · ${tiers[i.tier as Tier].name}` : ''}<span className="max-sm:hidden"> · <span className="font-mono">{i.key}</span></span></p></div> },
+          { key: 'u', header: 'Unit', phone: 'hide', cell: (i) => <span className="text-ink-600">{i.unit}</span> },
+          { key: 'r', header: 'Rate ₹', align: 'right', phone: 'actions', cell: (i) => <label className="flex items-center gap-2"><span className="text-[15px] text-ink-500 sm:hidden">₹</span><input type="number" inputMode="decimal" value={i.rate} min={0} onFocus={(e) => e.currentTarget.select()} onChange={(e) => state.upsertPriceItem({ ...i, rate: Number(e.target.value), check: undefined })} className={cn('w-24 rounded-lg border px-2 py-1.5 text-right font-semibold tabular-nums focus:border-flame-500 focus:outline-none max-sm:h-11 max-sm:text-[16px]', i.check ? 'border-amber-300 bg-amber-50' : 'border-ink-900/[0.1]')} aria-label={`Rate for ${i.name}`} /><span className="min-w-[2.5rem] text-[14px] text-ink-500 sm:hidden">per {i.unit}</span></label> },
+          { key: 'ok', header: '', phone: 'note', cell: (i) => i.check ? <button type="button" onClick={() => state.upsertPriceItem({ ...i, check: undefined })} className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3.5 text-[14px] font-semibold text-amber-900 transition hover:bg-amber-200 max-sm:h-11 sm:px-2.5 sm:py-1 sm:text-[13px]" aria-label={`Confirm the rate for ${i.name}`}><Check className="h-3 w-3" strokeWidth={3} />Confirm</button> : null },
+          { key: 'c', header: 'Cost ₹', align: 'right', phone: 'hide', cell: (i) => <input type="number" value={i.cost} min={0} onFocus={(e) => e.currentTarget.select()} onChange={(e) => state.upsertPriceItem({ ...i, cost: Number(e.target.value) })} className="w-24 rounded-lg border border-ink-900/[0.1] px-2 py-1.5 text-right tabular-nums text-ink-600 focus:border-flame-500 focus:outline-none" aria-label={`Cost for ${i.name}`} /> },
+          { key: 'm', header: 'Margin', align: 'right', phone: 'hide', cell: (i) => <span className="tabular-nums text-ink-600">{i.rate > 0 ? `${Math.round(((i.rate - i.cost) / i.rate) * 100)}%` : '—'}</span> },
+          { key: 'g', header: 'GST', align: 'right', phone: 'hide', cell: (i) => <span className="tabular-nums">{i.gst}%</span> },
+          { key: 'h', header: 'HSN/SAC', phone: 'hide', cell: (i) => <span className="font-mono text-[13px] text-ink-500">{i.hsn}</span> },
+          { key: 'a', header: 'Active', phone: 'hide', cell: (i) => <Switch checked={i.active} onChange={(v) => state.upsertPriceItem({ ...i, active: v })} name={`Use ${i.name}`} /> },
+          { key: 'e', header: '', align: 'right', phone: 'aside', cell: (i) => <div className="flex justify-end gap-1"><button type="button" onClick={() => setEdit(i)} className="grid h-9 w-9 place-items-center rounded-full text-ink-500 hover:bg-mist-100 hover:text-ink-900 max-sm:-mr-2 max-sm:-mt-1.5 max-sm:h-11 max-sm:w-11" aria-label={`Edit ${i.name}`}><Pencil className="h-4 w-4" /></button></div> },
         ]}
       />
 
@@ -119,8 +119,8 @@ export default function PriceList() {
       </Drawer>
 
       <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Import a price list" description="Paste CSV from Excel or Google Sheets, or pick a file. Use the export as a template." size="lg" footer={<><Button variant="ghost" onClick={() => setImportOpen(false)}>Cancel</Button><Button onClick={runImport}>Import</Button></>}>
-        <input type="file" accept=".csv,text/csv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv(await f.text()); }} className="mb-3 block text-sm" />
-        <Textarea rows={10} className="font-mono text-xs" value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={COLS.join(',')} />
+        <input type="file" accept=".csv,text/csv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv(await f.text()); }} className="mb-3 block text-[15px] sm:text-sm" />
+        <Textarea rows={10} className="font-mono text-[13px]" value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={COLS.join(',')} />
       </Modal>
 
       <Modal open={bulk.open} onClose={() => setBulk({ ...bulk, open: false })} title="Change rates by a percentage" description="Useful when a supplier changes prices." footer={<><Button variant="ghost" onClick={() => setBulk({ ...bulk, open: false })}>Cancel</Button><Button onClick={() => { const n = state.bulkAdjustRates(bulk.cat, bulk.pct); setBulk({ ...bulk, open: false }); toast({ title: `${n} rates changed by ${bulk.pct > 0 ? '+' : ''}${bulk.pct}%` }); }}>Apply</Button></>}>
@@ -128,7 +128,7 @@ export default function PriceList() {
           <Field label="Category" htmlFor="bk-c"><Select id="bk-c" value={bulk.cat} onChange={(e) => setBulk({ ...bulk, cat: e.target.value })} options={[{ value: 'all', label: 'All categories' }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]} /></Field>
           <Field label="Change" htmlFor="bk-p" hint="Use a minus sign to lower rates."><NumberInput id="bk-p" suffix="%" value={bulk.pct} onChange={(v) => setBulk({ ...bulk, pct: v })} /></Field>
         </div>
-        <p className="mt-4 text-sm text-mist-600">Example: a {formatINR(1000)} item becomes {formatINR(Math.round(1000 * (1 + bulk.pct / 100)))}.</p>
+        <p className="mt-4 text-[15px] sm:text-sm text-ink-600">Example: a {formatINR(1000)} item becomes {formatINR(Math.round(1000 * (1 + bulk.pct / 100)))}.</p>
       </Modal>
     </>
   );

@@ -62,7 +62,7 @@ export const ACCENTS: Record<AccentId, AccentPreset> = {
 export const DEFAULT_SITE: SiteContent = {
   theme: { accent: 'filament' },
   home: {
-    eyebrow: 'Electrical · CCTV · Security, across Goa since 2017',
+    eyebrow: 'Electrical, CCTV and security in Goa',
     title: 'Your safety,',
     titleAccent: 'our priority.',
     image: PHOTOS.heroVilla,
@@ -99,7 +99,6 @@ export const DEFAULT_SITE: SiteContent = {
   seo: {
     title: 'Sutar Solutions · Electrical, CCTV and Security in Goa',
     description: 'Electrical works, CCTV installation and security systems across Goa. Get an itemised price in a minute and book a site visit.',
-    image: PHOTOS.villaEntrance,
   },
   footer: {
     blurb: 'Reliable electrical and CCTV security solutions since 2017. Quality materials, transparent pricing, professional installation and trusted service across Goa.',
@@ -121,17 +120,17 @@ export function homeSections(saved: SiteContent['home']['sections']): SiteConten
 export function samplePromotions(now = new Date()): Promotion[] {
   return [
     {
-      id: 'pr_monsoon',
-      badge: 'Limited time',
-      title: 'Monsoon safety sale',
-      subtitle: '10% off CCTV systems and electrical safety checks booked this month.',
+      id: 'pr_newyear',
+      badge: 'New Year offer',
+      title: 'A safer start to 2027',
+      subtitle: '10% off CCTV systems and electrical work, up to ₹2,000.',
       style: 'midnight',
       image: PHOTOS.villaEntrance,
       ctaLabel: 'Claim 10% off',
-      ctaLink: '/estimate?coupon=MONSOON10',
-      coupon: 'MONSOON10',
+      ctaLink: '/estimate?coupon=NEWYEAR10',
+      coupon: 'NEWYEAR10',
       startsAt: iso(addDays(now, -2)),
-      endsAt: iso(addDays(now, 9)),
+      endsAt: iso(addDays(now, 21)),
       countdown: true,
       placements: ['topbar', 'hero', 'offers'],
       active: true,
@@ -141,14 +140,14 @@ export function samplePromotions(now = new Date()): Promotion[] {
       id: 'pr_welcome',
       badge: 'New customers',
       title: '₹500 off your first job',
-      subtitle: 'Book any installation this week and save ₹500 with code WELCOME500.',
+      subtitle: 'Book any installation and save ₹500 with code WELCOME500.',
       style: 'accent',
       image: PHOTOS.livingWarm,
       ctaLabel: 'Get my price',
       ctaLink: '/estimate?coupon=WELCOME500',
       coupon: 'WELCOME500',
       startsAt: iso(addDays(now, -1)),
-      endsAt: iso(addDays(now, 6)),
+      endsAt: iso(addDays(now, 60)),
       countdown: false,
       placements: ['popup', 'offers'],
       active: true,

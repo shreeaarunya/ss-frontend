@@ -5,10 +5,10 @@ import { Cctv, ShieldCheck, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PropertyArt } from './Brand';
 
-/** Soft teal and amber light for light sections. */
+/** Soft teal and amber light for light sections. It fades out at the bottom, so the next section has no edge. */
 export function SoftBackdrop({ className }: { className?: string }) {
   return (
-    <div className={cn('pointer-events-none absolute inset-0 overflow-hidden', className)} aria-hidden>
+    <div className={cn('mask-fade-b pointer-events-none absolute inset-0 overflow-hidden', className)} aria-hidden>
       <div className="absolute -left-40 -top-40 h-[34rem] w-[34rem] rounded-full bg-ink-200/45 blur-[110px]" />
       <div className="absolute -right-32 top-24 h-[28rem] w-[28rem] rounded-full bg-flame-200/50 blur-[120px]" />
       <div className="absolute bottom-[-12rem] left-1/3 h-[26rem] w-[26rem] rounded-full bg-mist-200/80 blur-[100px]" />

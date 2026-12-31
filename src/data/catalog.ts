@@ -263,7 +263,7 @@ export const SAMPLE_AREAS: Area[] = [
 ];
 
 export const SAMPLE_COUPONS: Coupon[] = [
-  { code: 'MONSOON10', label: 'Pre-monsoon offer: 10% off', type: 'percent', value: 10, maxDiscount: 2000, active: true },
+  { code: 'NEWYEAR10', label: 'New Year offer: 10% off', type: 'percent', value: 10, maxDiscount: 2000, active: true },
   { code: 'FESTIVE5', label: 'Festive offer: 5% off', type: 'percent', value: 5, maxDiscount: 1500, active: true },
   { code: 'WELCOME500', label: '₹500 off your first job', type: 'flat', value: 500, maxDiscount: 500, active: true },
 ];

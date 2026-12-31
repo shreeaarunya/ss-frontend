@@ -1,20 +1,21 @@
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
-import { motion, useScroll, useTransform } from 'framer-motion';
-import { ArrowRight, CalendarCheck, Check, ChevronLeft, ChevronRight, ClipboardList, IndianRupee, MapPin, ShieldCheck, Wrench } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { CalendarCheck, Check, ChevronLeft, ChevronRight, ClipboardList, IndianRupee, MapPin, ShieldCheck, Wrench } from 'lucide-react';
 import type { HomeSectionId, Project } from '@/types';
 import { useDB } from '@/store/db';
-import { usePricing, useTitle } from '@/lib/hooks';
+import { usePricing } from '@/lib/hooks';
 import { cn, formatRange, waLink } from '@/lib/utils';
 import { estimate } from '@/lib/pricing/engine';
 import { defaultInput } from '@/lib/pricing/defaults';
 import { breakdown } from '@/lib/quote';
 import { HOW_IT_WORKS, SERVICES } from '@/data/content';
-import { PHOTOS, WORK } from '@/data/photos';
+import { ON_THE_JOB, PHOTOS, WORK } from '@/data/photos';
 import { homeSections } from '@/data/site';
-import { ArrowLink, ButtonA, ButtonLink } from '@/components/ui/Button';
+import { ArrowLink, ButtonLink } from '@/components/ui/Button';
 import { Media } from '@/components/ui/Media';
-import { WhatsAppIcon } from '@/components/brand/Brand';
-import { PortraitPlaceholder, SoftBackdrop } from '@/components/brand/Art';
+import { PortraitPlaceholder } from '@/components/brand/Art';
+import { JobPhoto } from '@/components/site/PageParts';
+import { HeroButtons, PhotoHero } from '@/components/site/PhotoHero';
 import { PromoCarousel, useLivePromos } from '@/components/site/Promo';
 import { BuilderBand } from '@/components/site/BuilderBand';
 import { CountUp, CtaBand, FaqList, Marquee, PackageCard, ProjectCard, ProjectLightbox, QuickEstimate, Reveal, TestimonialCard } from '@/components/site/SiteBits';
@@ -33,14 +34,14 @@ function HeroEstimateCard() {
     <div className="w-[270px] rounded-3xl bg-white/95 p-5 shadow-float ring-1 ring-ink-900/5 backdrop-blur">
       <div className="flex items-center justify-between">
         <p className="text-[12px] font-medium text-ink-500">Instant estimate</p>
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Live</span>
+        <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-emerald-700"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Live</span>
       </div>
       <p className="mt-1 text-[15px] font-semibold text-ink-950">{e.summary}, house</p>
       <p className="mt-2 text-[24px] font-semibold leading-none tracking-[-0.035em] text-ink-950 tabular-nums">{formatRange(e.low, e.high)}</p>
       <div className="mt-4 flex h-2 gap-[3px] overflow-hidden rounded-full">
         {groups.map((g) => <span key={g.id} className={cn('h-full rounded-full', colors[g.id])} style={{ width: `${(g.amount / Math.max(e.subtotal, 1)) * 100}%` }} />)}
       </div>
-      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-600">
+      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-ink-600">
         {groups.map((g) => (
           <span key={g.id} className="inline-flex items-center gap-1.5"><span className={cn('h-2 w-2 rounded-full', colors[g.id])} />{g.label.split(' ')[0]}</span>
         ))}
@@ -52,65 +53,24 @@ function HeroEstimateCard() {
 function Hero() {
   const home = useDB((s) => s.site.home);
   const whatsapp = useDB((s) => s.settings.whatsapp);
-  const ref = useRef<HTMLElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
-  const imgY = useTransform(scrollYProgress, [0, 1], [0, 70]);
-  const words = (t: string) => t.split(' ');
   return (
-    <section ref={ref} className="relative overflow-hidden">
-      <SoftBackdrop />
-      <div className="container-wide relative grid items-center gap-14 pb-16 pt-10 sm:pt-14 lg:grid-cols-[1.08fr_0.92fr] lg:gap-12 lg:pb-24">
-        <div>
-          <motion.p className="eyebrow" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE }}>
-            {home.eyebrow}
-          </motion.p>
-          <h1 className="title-xl mt-6 text-ink-950">
-            <span className="block">
-              {words(home.title).map((w, i) => (
-                <motion.span key={i} className="mr-[0.22em] inline-block" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.1 + i * 0.07, ease: EASE }}>
-                  {w}
-                </motion.span>
-              ))}
-            </span>
-            <motion.em className="accent block" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, delay: 0.35, ease: EASE }}>
-              {home.titleAccent}
-            </motion.em>
-          </h1>
-          <motion.p className="lede mt-7 max-w-xl text-ink-600" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.55 }}>
-            {home.text}
-          </motion.p>
-          <motion.div className="mt-9 flex flex-wrap gap-3" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.7, ease: EASE }}>
-            <ButtonLink to="/estimate" variant="accent" size="xl" iconRight={<ArrowRight className="h-4 w-4 transition group-hover/btn:translate-x-0.5" />}>{home.primaryCta}</ButtonLink>
-            <ButtonA href={waLink(whatsapp, 'Hi Sutar Solutions, I need help with ')} variant="outline" size="xl" icon={<WhatsAppIcon className="h-[18px] w-[18px] text-[#15803d]" />}>{home.secondaryCta}</ButtonA>
-          </motion.div>
-          <motion.ul className="mt-12 grid max-w-xl grid-cols-3 gap-4 border-t border-ink-900/10 pt-7" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.9 }}>
-            {home.stats.slice(0, 3).map((st, i) => (
-              <li key={st.label + i}>
-                <p className="text-[clamp(1.5rem,2.4vw,2rem)] font-semibold leading-none tracking-[-0.035em] text-ink-950">{st.value}</p>
-                <p className="mt-2 text-[13px] leading-snug text-ink-500">{st.label}</p>
-              </li>
-            ))}
-          </motion.ul>
-        </div>
-
-        <div className="relative mx-auto w-full max-w-[540px] lg:mx-0 lg:ml-auto">
-          <motion.div style={{ y: imgY }} className="relative aspect-[4/5] overflow-hidden rounded-[40px] bg-ink-900 shadow-lift" initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 1, ease: EASE }}>
-            <Media
-              src={home.image}
-              alt="A home in Goa secured by Sutar Solutions"
-              eager
-              className="absolute inset-0 h-full w-full"
-              imgClassName="animate-ken-burns"
-              fallback={<img src={PHOTOS.heroVilla} alt="" className="absolute inset-0 h-full w-full object-cover" />}
-            />
-            <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-ink-950/50 to-transparent" />
-          </motion.div>
-          <motion.div className="absolute -left-3 bottom-8 sm:-left-12" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.8, ease: EASE }}>
+    <PhotoHero
+      eyebrow={home.eyebrow}
+      title={home.title}
+      accent={home.titleAccent}
+      text={home.text}
+      image={home.image}
+      alt="A house in Goa lit up at night"
+      crop="object-[50%_42%] sm:object-[50%_62%]"
+      fallback={<img src={PHOTOS.heroVilla} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+      floats={
+        <>
+          <motion.div className="absolute -left-12 bottom-8" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.5, ease: EASE }}>
             <div className="animate-float-y">
               <HeroEstimateCard />
             </div>
           </motion.div>
-          <motion.div className="absolute -right-2 top-8 sm:-right-8" initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 1, ease: EASE }}>
+          <motion.div className="absolute -right-4 top-8 xl:-right-8" initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.7, ease: EASE }}>
             <div className="animate-float-y-slow flex items-center gap-3 rounded-2xl bg-white/95 px-4 py-3 shadow-float ring-1 ring-ink-900/5 backdrop-blur">
               <span className="grid h-10 w-10 place-items-center rounded-full bg-ink-900 text-white"><ShieldCheck className="h-5 w-5" /></span>
               <span>
@@ -119,17 +79,27 @@ function Hero() {
               </span>
             </div>
           </motion.div>
-        </div>
-      </div>
-    </section>
+        </>
+      }
+    >
+      <HeroButtons price={home.primaryCta} whatsapp={waLink(whatsapp, 'Hi Sutar Solutions, I need help with ')} label={home.secondaryCta} />
+      <ul className="mt-8 grid max-w-xl grid-cols-3 gap-4 border-t border-ink-900/10 pt-6 lg:mt-12 lg:pt-7">
+        {home.stats.slice(0, 3).map((st, i) => (
+          <li key={st.label + i}>
+            <p className="text-[clamp(1.4rem,2.4vw,2rem)] font-semibold leading-none tracking-[-0.035em] text-ink-950">{st.value}</p>
+            <p className="mt-1.5 text-[13px] leading-snug text-ink-500">{st.label}</p>
+          </li>
+        ))}
+      </ul>
+    </PhotoHero>
   );
 }
 
 function TrustStrip() {
   return (
-    <div className="border-y border-ink-900/[0.07] bg-white/60 py-5">
+    <div className="border-y border-ink-900/[0.07] bg-white/60 py-3.5 sm:py-5">
       <Marquee
-        className="text-[15px] font-medium text-ink-600"
+        className="text-[14px] font-medium text-ink-600 sm:text-[15px]"
         items={['CCTV installation', 'IP and HD cameras', 'New wiring', 'Rewiring', 'Inverters and batteries', 'Video door phones', 'Access control', 'Biometric attendance', 'Boom barriers', 'EPABX', 'Annual maintenance']}
       />
     </div>
@@ -143,49 +113,47 @@ function ServicesSection() {
   return (
     <section className="container-wide section">
       <SectionHeading align="center" eyebrow="What we do" title="Three trades." accent="One trusted team." text="Cameras, wiring and security systems, planned together, installed neatly and supported for years." />
-      <div className="mt-14 grid gap-6 md:grid-cols-3">
-        {SERVICES.map((sv, i) => (
-          <Reveal key={sv.id} delay={i * 0.08}>
-            <article className="card group flex h-full flex-col overflow-hidden transition duration-300 hover:-translate-y-1 hover:shadow-lift">
-              <div className="relative aspect-[4/3] overflow-hidden">
-                <Media src={content[sv.id].image} alt={sv.name} className="absolute inset-0 h-full w-full" imgClassName="transition duration-700 ease-out group-hover:scale-[1.05]" fallback={<div className="absolute inset-0 grid place-items-center bg-mist-100"><sv.icon className="h-10 w-10 text-flame-600" strokeWidth={1.5} /></div>} />
-                <span className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full bg-white/90 px-3 py-1.5 text-[12px] font-semibold text-ink-800 backdrop-blur">
-                  <sv.icon className="h-3.5 w-3.5 text-flame-600" />
-                  {sv.name}
-                </span>
+      <Reveal className="swipe-row mt-8 md:mt-14 md:grid md:grid-cols-3 md:gap-6">
+        {SERVICES.map((sv) => (
+          <article key={sv.id} className="card group flex flex-col overflow-hidden transition duration-300 hover:-translate-y-1 hover:shadow-lift">
+            <div className="relative aspect-[4/3] overflow-hidden">
+              <Media src={content[sv.id].image} alt={sv.name} sizes="(min-width: 768px) 33vw, 84vw" className="absolute inset-0 h-full w-full" imgClassName="transition duration-700 ease-out group-hover:scale-[1.05]" fallback={<div className="absolute inset-0 grid place-items-center bg-mist-100"><sv.icon className="h-10 w-10 text-flame-600" strokeWidth={1.5} /></div>} />
+              <span className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full bg-white/90 px-3 py-1.5 text-[13px] font-semibold text-ink-800 backdrop-blur">
+                <sv.icon className="h-3.5 w-3.5 text-flame-600" />
+                {sv.name}
+              </span>
+            </div>
+            <div className="flex flex-1 flex-col p-5 sm:p-7">
+              <h3 className="title-3 text-ink-950">{content[sv.id].headline}</h3>
+              <p className="mt-2.5 text-[15px] leading-relaxed text-ink-500">{content[sv.id].text}</p>
+              <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-2 pt-6">
+                <ButtonLink to={`/estimate?service=${sv.id}`} size="md">Get a price</ButtonLink>
+                <ArrowLink to={`/services/${sv.id}`} className="h-11">Learn more</ArrowLink>
               </div>
-              <div className="flex flex-1 flex-col p-7">
-                <h3 className="title-3 text-ink-950">{content[sv.id].headline}</h3>
-                <p className="mt-3 text-[15px] leading-relaxed text-ink-500">{content[sv.id].text}</p>
-                <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-3 pt-7">
-                  <ButtonLink to={`/estimate?service=${sv.id}`} size="md">Get a price</ButtonLink>
-                  <ArrowLink to={`/services/${sv.id}`}>Learn more</ArrowLink>
-                </div>
-              </div>
-            </article>
-          </Reveal>
+            </div>
+          </article>
         ))}
-      </div>
+      </Reveal>
     </section>
   );
 }
 
 function EstimateSection() {
   return (
-    <section className="container-wide pb-4">
-      <div className="relative overflow-hidden rounded-[40px] bg-mist-100 px-6 py-14 sm:px-12 sm:py-20 lg:px-16">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-flame-200/50 blur-[90px]" aria-hidden />
-        <div className="relative grid items-center gap-12 lg:grid-cols-[1fr_minmax(0,460px)]">
+    <section className="bg-mist-100 py-14 lg:container-wide sm:py-20 lg:bg-transparent lg:py-0 lg:pb-4">
+      <div className="relative overflow-hidden px-5 sm:px-8 lg:rounded-[40px] lg:bg-mist-100 lg:px-16 lg:py-20">
+        <div className="pointer-events-none absolute -right-24 -top-24 hidden h-80 w-80 rounded-full bg-flame-200/50 blur-[90px] lg:block" aria-hidden />
+        <div className="relative mx-auto grid max-w-[620px] items-center gap-7 lg:max-w-none lg:grid-cols-[1fr_minmax(0,460px)] lg:gap-12">
           <Reveal>
             <SectionHeading eyebrow="Instant price" title="Know the price" accent="before we visit." text="Pick a service, your property and what you need. You see every camera, metre of cable and hour of labour, itemised, with GST." />
-            <ul className="mt-8 space-y-3.5 text-[16px] text-ink-800">
+            <ul className="mt-8 hidden space-y-3.5 text-[16px] text-ink-800 lg:block">
               {['Built from our current rates', 'Wiring, fittings and labour included', 'Three options, from essential to premium', 'No sign-up to see your price'].map((t) => (
                 <li key={t} className="flex items-center gap-3"><span className="grid h-6 w-6 place-items-center rounded-full bg-flame-500 text-ink-950"><Check className="h-3.5 w-3.5" strokeWidth={3} /></span>{t}</li>
               ))}
             </ul>
-            <ArrowLink to="/estimate" className="mt-9">Open the full estimator</ArrowLink>
+            <ArrowLink to="/estimate" className="mt-9 hidden lg:inline-flex">Open the full estimator</ArrowLink>
           </Reveal>
-          <Reveal delay={0.1}>
+          <Reveal delay={0.05}>
             <QuickEstimate />
           </Reveal>
         </div>
@@ -199,26 +167,24 @@ function StorySection() {
   return (
     <section className="section">
       <div className="container-wide">
-        <div className="surface-dark relative overflow-hidden rounded-[40px] px-6 py-14 sm:px-12 sm:py-20 lg:px-16">
+        <div className="surface-dark relative overflow-hidden rounded-[30px] px-6 py-10 sm:rounded-[40px] sm:px-12 sm:py-20 lg:px-16">
           <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_0.9fr]">
             <Reveal>
               <p className="eyebrow-dark">Our story</p>
-              <p className="title-2 mt-5 text-white">{home.statement}</p>
-              <p className="lede mt-6 max-w-xl text-white/75">{home.statementSub}</p>
-              <ArrowLink to="/about" light className="mt-8">Read our story</ArrowLink>
+              <p className="title-2 mt-4 text-white sm:mt-5">{home.statement}</p>
+              <p className="lede mt-4 max-w-xl text-white/75 sm:mt-6">{home.statementSub}</p>
+              <ArrowLink to="/about" light className="mt-4 h-11 sm:mt-6">Read our story</ArrowLink>
             </Reveal>
-            <Reveal delay={0.1}>
-              <div className="relative aspect-[5/4] overflow-hidden rounded-[28px] ring-1 ring-white/10">
-                <img src={PHOTOS.electrician} alt="Electrical work in progress" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
-              </div>
+            <Reveal delay={0.05} className="hidden sm:block">
+              <Media src={PHOTOS.electrician} alt="Electrical work in progress" sizes="(min-width: 1024px) 40vw, 80vw" className="aspect-[5/4] rounded-[28px] ring-1 ring-white/10" />
             </Reveal>
           </div>
-          <div className="mt-14 grid grid-cols-2 gap-x-6 gap-y-10 border-t border-white/15 pt-10 lg:grid-cols-4">
+          <div className="mt-7 grid grid-cols-2 gap-x-5 gap-y-7 border-t border-white/15 pt-7 sm:mt-14 sm:gap-y-10 sm:pt-10 lg:grid-cols-4">
             {home.stats.map((st, i) => (
-              <Reveal key={st.label + i} delay={i * 0.06}>
-                <CountUp value={st.value} className="block whitespace-nowrap text-[clamp(2.2rem,4.5vw,3.4rem)] font-semibold leading-none tracking-[-0.04em] text-white" />
-                <p className="mt-3 text-[15px] text-white/70">{st.label}</p>
-              </Reveal>
+              <div key={st.label + i}>
+                <CountUp value={st.value} className="block whitespace-nowrap text-[clamp(1.9rem,4.5vw,3.4rem)] font-semibold leading-none tracking-[-0.04em] text-white" />
+                <p className="mt-2 text-[14px] leading-snug text-white/70 sm:mt-3 sm:text-[15px]">{st.label}</p>
+              </div>
             ))}
           </div>
         </div>
@@ -227,30 +193,39 @@ function StorySection() {
   );
 }
 
+/** Finished jobs. Until the owner adds some, his real photos from the site. */
 function WorkSection() {
   const projects = useDB((s) => s.projects);
   const list = useMemo(() => projects.filter((p) => p.published).sort((a, b) => Number(!!b.featured) - Number(!!a.featured) || b.date.localeCompare(a.date)).slice(0, 8), [projects]);
   const rail = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<Project | null>(null);
   const scroll = (dir: number) => rail.current?.scrollBy({ left: dir * Math.min(440, rail.current.clientWidth * 0.8), behavior: 'smooth' });
-  if (!list.length) return null;
+  const card = 'w-[78vw] max-w-[320px] shrink-0 snap-start sm:w-[380px] sm:max-w-none';
   return (
     <section className="section overflow-hidden">
-      <div className="container-wide flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-        <SectionHeading eyebrow="Recent work" title="Built across" accent="Goa." text="Homes, shops, schools and offices. Tap a job to see the photos." />
-        <div className="flex items-center gap-2">
+      <div className="container-wide flex items-end justify-between gap-6">
+        {list.length ? (
+          <SectionHeading eyebrow="Recent work" title="Built across" accent="Goa." text="Homes, shops, schools and offices. Tap a job to see the photos." />
+        ) : (
+          <SectionHeading eyebrow="On the job" title="Neat work," accent="done with care." text="Our own team at work on homes across Goa." />
+        )}
+        <div className="hidden items-center gap-2 sm:flex">
           <button type="button" onClick={() => scroll(-1)} className="grid h-12 w-12 place-items-center rounded-full bg-white text-ink-900 shadow-soft ring-1 ring-ink-900/10 transition hover:bg-mist-100" aria-label="Scroll back"><ChevronLeft className="h-5 w-5" /></button>
           <button type="button" onClick={() => scroll(1)} className="grid h-12 w-12 place-items-center rounded-full bg-ink-900 text-white shadow-soft transition hover:bg-ink-800" aria-label="Scroll on"><ChevronRight className="h-5 w-5" /></button>
         </div>
       </div>
-      <div ref={rail} className="scrollbar-none mt-12 flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth px-5 pb-6 sm:px-8 xl:px-[max(2rem,calc((100vw-1360px)/2+2rem))]">
+      <div ref={rail} className="scrollbar-none mt-7 flex snap-x snap-mandatory scroll-px-5 gap-3.5 overflow-x-auto overscroll-x-contain px-5 pb-6 sm:mt-12 sm:scroll-px-8 sm:gap-5 sm:px-8 xl:scroll-px-[max(2rem,calc((100vw-1360px)/2+2rem))] xl:px-[max(2rem,calc((100vw-1360px)/2+2rem))]">
         {list.map((p) => (
-          <div key={p.id} className="w-[80vw] shrink-0 snap-start sm:w-[380px]">
+          <div key={p.id} className={card}>
             <ProjectCard project={p} tall onOpen={() => setOpen(p)} />
           </div>
         ))}
-        <div className="grid w-[60vw] shrink-0 snap-start place-items-center rounded-[28px] border border-dashed border-ink-900/15 bg-white/60 sm:w-[300px]">
-          <ArrowLink to="/work">See all work</ArrowLink>
+        {!list.length &&
+          ON_THE_JOB.map((x) => (
+            <JobPhoto key={x.src} {...x} className={card} sizes="(min-width: 640px) 380px, 78vw" />
+          ))}
+        <div className="grid w-[56vw] max-w-[300px] shrink-0 snap-start place-items-center rounded-[24px] border border-dashed border-ink-900/20 bg-white/60 sm:rounded-[28px]">
+          <ArrowLink to={list.length ? '/work' : '/about'} className="h-11">{list.length ? 'See all work' : 'Meet the team'}</ArrowLink>
         </div>
       </div>
       <ProjectLightbox project={open} onClose={() => setOpen(null)} />
@@ -260,7 +235,7 @@ function WorkSection() {
 
 function BuilderSection() {
   return (
-    <section className="container-wide pb-20 sm:pb-28">
+    <section className="container-wide pt-14 sm:pt-20 lg:pt-24">
       <BuilderBand image={WORK.cableRoofline} />
     </section>
   );
@@ -273,21 +248,23 @@ function ProcessSection() {
     <section className="bg-white">
       <div className="container-wide section">
         <SectionHeading align="center" eyebrow="How it works" title="Price first." accent="No surprises later." />
-        <ol className="relative mt-16 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        <ol className="relative mt-8 md:mt-16 md:grid md:grid-cols-2 md:gap-6 lg:grid-cols-4">
           <span className="absolute left-[12%] right-[12%] top-7 hidden h-px bg-gradient-to-r from-transparent via-ink-900/15 to-transparent lg:block" aria-hidden />
           {HOW_IT_WORKS.map((st, i) => {
             const Icon = STEP_ICONS[i];
             return (
-              <Reveal key={st.title} delay={i * 0.08}>
-                <li className="relative flex h-full flex-col items-center rounded-[28px] bg-mist-50 p-8 text-center ring-1 ring-ink-900/[0.06]">
-                  <span className="relative grid h-14 w-14 place-items-center rounded-full bg-ink-900 text-white shadow-soft">
-                    <Icon className="h-6 w-6" strokeWidth={1.7} />
-                    <span className="absolute -right-1 -top-1 grid h-6 w-6 place-items-center rounded-full bg-flame-500 text-[12px] font-bold text-ink-950">{i + 1}</span>
-                  </span>
-                  <p className="mt-6 text-[19px] font-semibold tracking-[-0.02em] text-ink-950">{st.title}</p>
-                  <p className="mt-2 text-[15px] leading-relaxed text-ink-500">{st.text}</p>
-                </li>
-              </Reveal>
+              <li key={st.title} className="relative flex gap-4 pb-7 last:pb-0 md:flex-col md:items-center md:gap-0 md:rounded-[28px] md:bg-mist-50 md:p-8 md:text-center md:ring-1 md:ring-ink-900/[0.06] md:last:pb-8">
+                {/* On phones a line joins the steps. */}
+                {i < HOW_IT_WORKS.length - 1 && <span className="absolute bottom-0 left-6 top-12 w-px bg-ink-900/12 md:hidden" aria-hidden />}
+                <span className="relative grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ink-900 text-white shadow-soft md:h-14 md:w-14">
+                  <Icon className="h-[22px] w-[22px] md:h-6 md:w-6" strokeWidth={1.7} />
+                  <span className="absolute -right-1 -top-1 grid h-[22px] w-[22px] place-items-center rounded-full bg-flame-500 text-[12px] font-bold text-ink-950">{i + 1}</span>
+                </span>
+                <div className="min-w-0 pt-0.5 md:pt-6">
+                  <p className="text-[18px] font-semibold tracking-[-0.02em] text-ink-950 md:text-[19px]">{st.title}</p>
+                  <p className="mt-1 text-[15px] leading-relaxed text-ink-500 md:mt-2">{st.text}</p>
+                </div>
+              </li>
             );
           })}
         </ol>
@@ -302,17 +279,13 @@ function PackagesSection() {
   if (!list.length) return null;
   return (
     <section className="container-wide section">
-      <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end sm:gap-6">
         <SectionHeading eyebrow="Ready packages" title="Popular setups," accent="priced upfront." text="Start from a package and change anything. Prices include equipment, wiring, labour and GST." />
-        <ArrowLink to="/offers">All offers and packages</ArrowLink>
+        <ArrowLink to="/offers" className="h-11 shrink-0">All packages</ArrowLink>
       </div>
-      <div className="mt-12 grid gap-6 md:grid-cols-3">
-        {list.map((p, i) => (
-          <Reveal key={p.id} delay={i * 0.08}>
-            <PackageCard pkg={p} />
-          </Reveal>
-        ))}
-      </div>
+      <Reveal className="swipe-row-lg mt-5 md:mt-10 lg:mt-12 lg:grid lg:grid-cols-3 lg:gap-6">
+        {list.map((p) => <PackageCard key={p.id} pkg={p} />)}
+      </Reveal>
     </section>
   );
 }
@@ -323,29 +296,26 @@ function FounderSection() {
   const business = useDB((s) => s.settings.businessName);
   const initials = owner.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   return (
-    <section className="container-wide pb-20 sm:pb-28">
-      <div className="card grid items-center gap-10 overflow-hidden p-6 sm:p-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16 lg:p-14">
-        <Reveal>
-          <div className="relative aspect-[4/5] overflow-hidden rounded-[28px] bg-ink-900">
-            <Media src={about.photo} alt={owner} className="absolute inset-0 h-full w-full" fallback={<PortraitPlaceholder initials={initials} className="absolute inset-0" />} />
-          </div>
-        </Reveal>
-        <Reveal delay={0.1}>
+    <section className="container-wide pb-14 sm:pb-24">
+      <Reveal className="card grid items-center overflow-hidden lg:grid-cols-[0.85fr_1.15fr] lg:gap-16 lg:p-14">
+        <div className="relative aspect-square overflow-hidden bg-ink-900 sm:aspect-[16/10] lg:aspect-[4/5] lg:rounded-[28px]">
+          <Media src={about.photo} alt={owner} sizes="(min-width: 1024px) 40vw, 100vw" className="absolute inset-0 h-full w-full" imgClassName="object-[50%_35%]" fallback={<PortraitPlaceholder initials={initials} className="absolute inset-0" />} />
+        </div>
+        <div className="p-6 sm:p-10 lg:p-0">
           <p className="eyebrow">The founder</p>
-          <blockquote className="mt-6 font-serif text-[clamp(1.9rem,3.2vw,2.75rem)] leading-[1.15] text-ink-950">
+          <blockquote className="mt-4 font-serif text-[clamp(1.75rem,3.2vw,2.75rem)] leading-[1.15] text-ink-950 sm:mt-6">
             <span className="text-flame-600">“</span>{about.quote}<span className="text-flame-600">”</span>
           </blockquote>
-          <p className="mt-7 text-[17px] leading-relaxed text-ink-600">{about.story[0]}</p>
-          <div className="mt-8 flex items-center gap-4">
-            <span className="h-px w-10 bg-flame-500" />
+          <p className="mt-5 line-clamp-4 text-[16px] leading-relaxed text-ink-600 sm:line-clamp-none sm:text-[17px] lg:mt-7">{about.story[0]}</p>
+          <div className="mt-6 flex items-center justify-between gap-4 lg:mt-8">
             <span>
               <span className="block text-[17px] font-semibold text-ink-950">{owner}</span>
               <span className="block text-[14px] text-ink-500">Founder, {business}</span>
             </span>
+            <ArrowLink to="/about" className="h-11 shrink-0">Our story</ArrowLink>
           </div>
-          <ArrowLink to="/about" className="mt-8">Read our story</ArrowLink>
-        </Reveal>
-      </div>
+        </div>
+      </Reveal>
     </section>
   );
 }
@@ -355,16 +325,12 @@ function ReviewsSection() {
   const list = useMemo(() => testimonials.filter((t) => t.published).slice(0, 3), [testimonials]);
   if (!list.length) return null;
   return (
-    <section className="bg-mist-100">
+    <section className="overflow-hidden bg-mist-100">
       <div className="container-wide section">
         <SectionHeading align="center" eyebrow="Customers" title="Trusted by" accent="neighbours." text="Most of our work comes from people recommending us to their friends and family." />
-        <div className="mt-14 grid gap-6 md:grid-cols-3">
-          {list.map((t, i) => (
-            <Reveal key={t.id} delay={i * 0.08}>
-              <TestimonialCard t={t} />
-            </Reveal>
-          ))}
-        </div>
+        <Reveal className="swipe-row-lg mt-7 md:mt-10 lg:mt-14 lg:grid lg:grid-cols-3 lg:gap-6">
+          {list.map((t) => <TestimonialCard key={t.id} t={t} />)}
+        </Reveal>
       </div>
     </section>
   );
@@ -374,26 +340,24 @@ function FaqSection() {
   const faqs = useDB((s) => s.faqs);
   const areas = useDB((s) => s.areas);
   const general = useMemo(() => faqs.filter((f) => f.category === 'General').slice(0, 4), [faqs]);
-  const north = areas.filter((a) => a.district === 'North Goa');
-  const south = areas.filter((a) => a.district === 'South Goa');
+  const districts = ['North Goa', 'South Goa'].map((d) => ({ name: d, towns: areas.filter((a) => a.district === d).map((a) => a.name) }));
   return (
     <section className="container-wide section">
-      <div className="grid gap-14 lg:grid-cols-[0.85fr_1.15fr]">
-        <Reveal>
+      <div className="grid gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16">
+        <div>
+          <SectionHeading eyebrow="Questions" title="Good to know" accent="before you call." />
+          <FaqList items={general} className="mt-6 sm:mt-9" />
+          <ArrowLink to="/faq" className="mt-4 h-11">More questions</ArrowLink>
+        </div>
+        <div className="card self-start p-6 sm:p-9">
           <SectionHeading eyebrow="Where we work" title="Serving all of" accent="Goa." />
-          {[['North Goa', north], ['South Goa', south]].map(([label, list]) => (
-            <div key={label as string} className="mt-8">
-              <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-900"><MapPin className="h-4 w-4 text-flame-600" />{label as string}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {(list as typeof areas).map((a) => <span key={a.name} className="rounded-full bg-white px-3 py-1.5 text-[13px] text-ink-700 ring-1 ring-ink-900/[0.08]">{a.name}</span>)}
-              </div>
+          {districts.map((d) => (
+            <div key={d.name} className="mt-5 border-t border-ink-900/[0.07] pt-5">
+              <p className="flex items-center gap-2 text-[16px] font-semibold text-ink-950"><MapPin className="h-[18px] w-[18px] text-flame-600" />{d.name}</p>
+              <p className="mt-2 text-[15px] leading-relaxed text-ink-500">{d.towns.slice(0, 12).join(', ')}{d.towns.length > 12 && ' and nearby'}</p>
             </div>
           ))}
-        </Reveal>
-        <Reveal delay={0.08}>
-          <FaqList items={general} />
-          <ArrowLink to="/faq" className="mt-8">More questions</ArrowLink>
-        </Reveal>
+        </div>
       </div>
     </section>
   );
@@ -414,7 +378,6 @@ const SECTION: Record<HomeSectionId, () => ReactNode> = {
 };
 
 export default function Home() {
-  useTitle('');
   const sections = useDB((s) => s.site.home.sections);
   const promos = useLivePromos('hero');
   return (
@@ -422,7 +385,7 @@ export default function Home() {
       <Hero />
       <TrustStrip />
       {promos.length > 0 && (
-        <section className="container-wide pt-14 sm:pt-20">
+        <section className="container-wide pt-10 sm:pt-20">
           <PromoCarousel promos={promos} />
         </section>
       )}

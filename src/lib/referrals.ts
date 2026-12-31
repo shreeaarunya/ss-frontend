@@ -3,7 +3,7 @@
 // job. Pure functions, shared with the backend (copied by `npm run sync-shared`).
 import type { Coupon, EstimateInput, Lead, Referral, ReferralProgram, Settings } from '@/types';
 import { estimate, type PricingContext } from './pricing/engine';
-import { siteUrl } from './messages';
+import { referralMessage, siteUrl, toCustomer, type NewNotice } from './messages';
 import { formatINR, sum } from './utils';
 
 /** The estimator applies the welcome offer as this coupon code. */
@@ -153,12 +153,20 @@ export function shareText(s: Settings, code: string): string {
   return `I got my work done by ${s.businessName} and they were great. Use my code ${code} for ${offerText(s.referral.friendOffer)} off your first job: ${referralLink(s, code)}`;
 }
 
-// ---- WhatsApp messages to the customer who referred -------------------------------
+// ---- messages to the customer who referred -----------------------------------------------------
 
-export function referralJoinedText(r: Referral, s: Settings): string {
-  return `Hi ${firstName(r.referrer.name)}, ${firstName(r.friend.name)} just asked us for an estimate with your referral code ${r.code}. Thank you! Once their work is ${s.referral.earnOn === 'accepted' ? 'confirmed' : 'done'}, you get ${rewardText(s.referral)} off your next job.\n– ${s.businessName}`;
+export function referralJoinedNotices(r: Referral, s: Settings): NewNotice[] {
+  const m = referralMessage(
+    r.referrer.name, `${firstName(r.friend.name)} used your referral code`, r.code,
+    `${firstName(r.friend.name)} just asked us for an estimate with your code. Thank you! Once the work is ${s.referral.earnOn === 'accepted' ? 'confirmed' : 'done'}, you get ${rewardText(s.referral)} off your next job`, s,
+  );
+  return toCustomer(m, { phone: r.referrer.phone }, `Referral update to ${r.referrer.name}`);
 }
 
-export function referralEarnedText(r: Referral, s: Settings): string {
-  return `Good news, ${firstName(r.referrer.name)}! ${firstName(r.friend.name)}’s work is done, so you have earned ${formatINR(r.reward)} off your next job with us. It is saved against this number and comes off your next quotation automatically.\nKeep sharing your code ${r.code}: ${referralLink(s, r.code)}\n– ${s.businessName}`;
+export function referralEarnedNotices(r: Referral, s: Settings): NewNotice[] {
+  const m = referralMessage(
+    r.referrer.name, `You earned ${formatINR(r.reward)} off your next job`, r.code,
+    `${firstName(r.friend.name)}’s work is ${s.referral.earnOn === 'accepted' ? 'confirmed' : 'done'}, so you have ${formatINR(r.reward)} off your next job with us. It comes off your next quotation by itself`, s,
+  );
+  return toCustomer(m, { phone: r.referrer.phone }, `Referral reward to ${r.referrer.name}`);
 }

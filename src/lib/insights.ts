@@ -89,7 +89,9 @@ export function attentionItems(s: DBData, now = new Date()): AttentionItem[] {
     if (t.status === 'open') items.push({ id: `t-${t.id}`, tone: 'red', title: `Assign ${t.number}`, detail: `${t.category} · ${t.customer.name}, ${t.customer.area}`, to: '/admin/support' });
   }
   for (const inv of s.invoices) {
-    if (invoiceStatus(inv, now) === 'overdue') items.push({ id: `i-${inv.id}`, tone: 'red', title: `Payment overdue: ${inv.customer.name}`, detail: `${inv.number}, due since ${formatDate(inv.dueDate)}`, to: '/admin/invoices' });
+    const status = invoiceStatus(inv, now);
+    if (inv.paymentClaimedAt && status !== 'paid') items.push({ id: `b-${inv.id}`, tone: 'green', title: `Check the payment from ${inv.customer.name}`, detail: `Customer says they paid ${inv.number}`, to: '/admin/invoices' });
+    else if (status === 'overdue') items.push({ id: `i-${inv.id}`, tone: 'red', title: `Payment overdue: ${inv.customer.name}`, detail: `${inv.number}, due since ${formatDate(inv.dueDate)}`, to: '/admin/invoices' });
   }
   const order: Record<AttentionTone, number> = { red: 0, amber: 1, green: 2, blue: 3 };
   return items.sort((a, b) => order[a.tone] - order[b.tone]);

@@ -343,7 +343,7 @@ export function estimate(input: EstimateInput, ctx: PricingContext, tier: Tier =
     highlights: part.highlights,
     ...(included ? { gstIncluded: true } : {}),
     ...(input.service === 'cctv' && input.kit ? { custom: true } : {}),
-    notes: [...part.notes, ...(total > 0 && !input.kit ? [`Sized for ${sizeLabel.toLowerCase()} in ${input.property.area}. The final price is confirmed after a site visit.`] : [])],
+    notes: [...part.notes, ...(total > 0 && !input.kit ? [`Sized for ${sizeLabel}${input.property.area ? ` in ${input.property.area}` : ''}. The final price is confirmed after a site visit.`] : [])],
   };
 }
 

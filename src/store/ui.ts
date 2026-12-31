@@ -10,7 +10,7 @@ export interface Toast {
   title: string;
   description?: string;
   tone: ToastTone;
-  action?: { label: string; href: string };
+  action?: { label: string; href: string; onClick?: () => void };
 }
 
 interface UIState {
@@ -33,7 +33,8 @@ export const useUI = create<UIState>()(
       toast: (t) => {
         const id = uid('t_');
         set((s) => ({ toasts: [...s.toasts.slice(-3), { tone: 'success', ...t, id }] }));
-        setTimeout(() => get().dismiss(id), 4800);
+        // Something to press needs more time than something to read.
+        setTimeout(() => get().dismiss(id), t.action ? 12_000 : 4800);
       },
       dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
       helpOpen: false,

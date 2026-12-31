@@ -6,8 +6,8 @@
   "description": "Sutar Solutions website, quotation estimator and admin panel (frontend preview with a local demo data layer).",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "preview": "vite preview",
     "test": "vitest run"
   },

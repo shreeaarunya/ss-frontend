@@ -153,6 +153,9 @@ export function normalizePhone(raw: string): string | null {
   return /^[6-9]\d{9}$/.test(d) ? d : null;
 }
 
+/** Good enough to catch typing mistakes; whether it exists shows when a mail is sent. */
+export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
+
 export function formatPhone(raw: string): string {
   const d = normalizePhone(raw);
   if (!d) return raw;
@@ -254,6 +257,16 @@ export async function copyText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** "Monday to Saturday" for the closed days in the settings (0 is Sunday). */
+export function openDays(closed: number[]): string {
+  if (!closed.length) return 'Every day';
+  if (closed.length === 1 && closed[0] === 0) return 'Monday to Saturday';
+  if (closed.length === 2 && closed.includes(0) && closed.includes(6)) return 'Monday to Friday';
+  return `Closed on ${[...closed].sort().map((d) => DAY_NAMES[d]).join(' and ')}`;
 }
 
 // ---- CSV ----------------------------------------------------------------------

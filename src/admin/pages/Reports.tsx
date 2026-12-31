@@ -8,7 +8,7 @@ import { totalsOf } from '@/lib/quote';
 import { SOURCE_LABELS, acceptedQuotes, conversionRate, countBy, funnel, leadValue, revenueByMonth, weeklyEnquiries } from '@/lib/insights';
 import { Button } from '@/components/ui/Button';
 import { Segmented } from '@/components/ui/Controls';
-import { PageHeader, Section, StatCard } from '../ui';
+import { PageHeader, Section, StatCard, Stats } from '../ui';
 import { BarChart, Funnel, HBars, SERVICE_COLORS, SERVICE_LABELS, StackedServiceBars, inr } from '../charts';
 
 const PERIODS = [
@@ -84,42 +84,42 @@ export default function Reports() {
     <>
       <PageHeader
         title="Reports"
-        description="Where enquiries come from, how many turn into work, and what that work is worth."
+        hint="Where enquiries come from, how many turn into work, and what that work is worth."
         actions={
           <>
             <Segmented value={days} onChange={setDays} options={PERIODS} ariaLabel="Period" />
-            <Button variant="outline" icon={<Download className="h-4 w-4" />} onClick={exportCsv}>Export enquiries</Button>
+            <Button variant="outline" className="max-sm:hidden" icon={<Download className="h-4 w-4" />} onClick={exportCsv}>Export enquiries</Button>
           </>
         }
       />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Stats cols="xl:grid-cols-4">
         <StatCard label="Enquiries" value={r.inPeriod.length} sub={<Change now={r.inPeriod.length} before={r.before.length} />} />
-        <StatCard label="Conversion" value={`${Math.round(r.conversion * 100)}%`} sub="Won, out of enquiries that were won or lost" />
+        <StatCard label="Conversion" value={`${Math.round(r.conversion * 100)}%`} sub="Of enquiries that closed, won or lost" />
         <StatCard label="Work won" value={inr(r.wonValue)} sub={r.won.length ? `${r.won.length} accepted quotations, average ${formatINR(Math.round(r.wonValue / r.won.length))}` : 'No accepted quotations yet'} tone="flame" />
-        <StatCard label="Typical first reply" value={r.median === null ? '—' : formatHours(r.median)} sub={r.replies ? `Median time to the first call or WhatsApp, over ${r.replies} enquiries` : 'Shown once enquiries are marked contacted'} />
-      </div>
+        <StatCard label="Typical first reply" value={r.median === null ? '—' : formatHours(r.median)} sub={r.replies ? `To the first call or WhatsApp, over ${r.replies} enquiries` : 'Shown once enquiries are marked contacted'} />
+      </Stats>
 
       <div className="grid gap-6 xl:grid-cols-3">
         <Section
           className="xl:col-span-2"
           title="Enquiries per week, by service"
-          description={`Last ${r.weeks.length} weeks. Hover a bar for the numbers.`}
+          description={`Last ${r.weeks.length} weeks. Tap or point at a bar for the numbers.`}
           actions={<Segmented size="sm" value={view} onChange={setView} options={[{ value: 'chart', label: 'Chart' }, { value: 'table', label: 'Table' }]} ariaLabel="Show as" />}
         >
           {view === 'chart' ? (
             <StackedServiceBars data={r.weeks} labelEvery={r.labelEvery} />
           ) : (
             <div className="max-h-[300px] overflow-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-[15px] sm:text-sm">
                 <thead className="sticky top-0 bg-white">
-                  <tr className="border-b border-mist-200 text-left text-xs uppercase tracking-wider text-mist-500">
+                  <tr className="border-b border-ink-900/[0.1] text-left text-[13px] text-ink-500">
                     <th className="py-2 font-semibold">Week of</th>
                     {(['cctv', 'electrical', 'security'] as ServiceId[]).map((sv) => <th key={sv} className="py-2 text-right font-semibold">{SERVICE_LABELS[sv]}</th>)}
                     <th className="py-2 text-right font-semibold">Total</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-mist-100 tabular-nums">
+                <tbody className="divide-y divide-ink-900/[0.07] tabular-nums">
                   {[...r.weeks].reverse().map((w) => (
                     <tr key={w.start}>
                       <td className="py-2">{w.label}</td>
@@ -144,7 +144,7 @@ export default function Reports() {
         </Section>
 
         <Section title="Where enquiries come from" description="Tagged automatically from links, Google and referral codes">
-          {r.sources.length ? <HBars data={r.sources} /> : <p className="text-sm text-mist-500">No enquiries in this period.</p>}
+          {r.sources.length ? <HBars data={r.sources} /> : <p className="text-[15px] sm:text-sm text-ink-500">No enquiries in this period.</p>}
         </Section>
 
         <Section title="Services asked for">
@@ -152,7 +152,7 @@ export default function Reports() {
         </Section>
 
         <Section title="Top areas">
-          {r.areas.length ? <HBars data={r.areas} /> : <p className="text-sm text-mist-500">No enquiries in this period.</p>}
+          {r.areas.length ? <HBars data={r.areas} /> : <p className="text-[15px] sm:text-sm text-ink-500">No enquiries in this period.</p>}
         </Section>
 
         <Section title="Option chosen in the estimator" description="Which of the three options customers picked">
@@ -160,7 +160,7 @@ export default function Reports() {
         </Section>
 
         <Section className="xl:col-span-3" title="Why enquiries were lost" description="Noted when an enquiry is marked lost. Useful for pricing and follow-up.">
-          {r.lost.length ? <div className="max-w-2xl"><HBars data={r.lost} /></div> : <p className="text-sm text-mist-500">Nothing lost in this period.</p>}
+          {r.lost.length ? <div className="max-w-2xl"><HBars data={r.lost} /></div> : <p className="text-[15px] sm:text-sm text-ink-500">Nothing lost in this period.</p>}
         </Section>
       </div>
     </>

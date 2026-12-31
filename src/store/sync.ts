@@ -9,6 +9,7 @@ import type { MediaItem, Notice } from '@/types';
 import { adminToken, api, ApiError } from '@/lib/api';
 import { registerMedia } from '@/lib/media';
 import { createInitialData, useDB, type DBData } from './db';
+import { useFeatures, type Features } from './features';
 
 export const COLLECTIONS = [
   'priceItems', 'coupons', 'packages', 'projects', 'testimonials', 'faqs', 'promotions', 'media',
@@ -22,8 +23,6 @@ export type Records = Partial<Record<Collection, object[]>> & Partial<Pick<DBDat
 
 const keyOf = (c: Collection, x: Rec) => String(c === 'coupons' ? x.code : x.id);
 
-export interface Features { whatsapp: boolean; email: boolean; uploads: boolean; google: boolean; password: boolean }
-
 interface SyncState {
   /** saving: changes are on their way; error: the last save failed and will be retried. */
   status: 'idle' | 'saving' | 'error';
@@ -32,10 +31,9 @@ interface SyncState {
   ready: boolean;
   /** Signed in, but the database has nothing in it yet: the panel offers to set it up. */
   empty: boolean;
-  features: Features;
 }
 
-export const useSync = create<SyncState>(() => ({ status: 'idle', ready: false, empty: false, features: { whatsapp: false, email: false, uploads: false, google: false, password: false } }));
+export const useSync = create<SyncState>(() => ({ status: 'idle', ready: false, empty: false }));
 
 // ---- writing server data into the store --------------------------------------------------------
 
@@ -77,31 +75,41 @@ export function mergeRecords(part: Records, opts: { replace?: boolean; skip?: (c
 // ---- the public website ------------------------------------------------------------------------
 
 const SITE_CACHE = 'sutar-site-cache';
-type PublicSite = Records & { ready: boolean };
+/** Changes with every build, so a copy saved by an older version of the website is not used. */
+const BUILD = import.meta.url;
+type PublicSite = Records & { ready: boolean; features?: Features };
 
 function applySite(r: PublicSite) {
-  if (adminLoaded || !r.ready) return;
-  const { ready: _ready, ...records } = r;
-  void _ready;
-  const lists = Object.fromEntries(COLLECTIONS.filter((c) => records[c]).map((c) => [c, records[c]])) as Records;
-  mergeRecords({ ...lists, settings: records.settings, site: records.site, estimator: records.estimator, areas: records.areas }, { replace: true });
+  if (adminLoaded) return;
+  if (r.features) useFeatures.setState(r.features);
+  if (!r.ready) return;
+  const lists = Object.fromEntries(COLLECTIONS.filter((c) => r[c]).map((c) => [c, r[c]])) as Records;
+  mergeRecords({ ...lists, settings: r.settings, site: r.site, estimator: r.estimator, areas: r.areas }, { replace: true });
 }
 
-/** Loads the website content: the copy from the last visit at once, then the latest from the server. */
-export async function startPublic(): Promise<void> {
-  try {
-    const cached = localStorage.getItem(SITE_CACHE);
-    if (cached) applySite(JSON.parse(cached) as PublicSite);
-  } catch {
-    // no copy, or storage blocked
-  }
+async function latestSite() {
   try {
     const r = await api<PublicSite>('/public/site');
     applySite(r);
-    if (r.ready) localStorage.setItem(SITE_CACHE, JSON.stringify(r));
+    if (r.ready) localStorage.setItem(SITE_CACHE, JSON.stringify({ build: BUILD, site: r }));
   } catch {
     // offline: the copy from the last visit (or the built-in content) stays
   }
+}
+
+/** Loads the website content: the copy from the last visit at once (if there is one), and the latest from the server. */
+export function startPublic(): { cached: boolean; latest: Promise<void> } {
+  let cached = false;
+  try {
+    const copy = JSON.parse(localStorage.getItem(SITE_CACHE) ?? 'null') as { build?: string; site?: PublicSite } | null;
+    if (copy?.site && copy.build === BUILD) {
+      applySite(copy.site);
+      cached = true;
+    }
+  } catch {
+    // no copy, or storage blocked
+  }
+  return { cached, latest: latestSite() };
 }
 
 // ---- the admin panel ---------------------------------------------------------------------------
@@ -199,7 +207,8 @@ export async function flush(): Promise<boolean> {
 }
 
 async function pull() {
-  if (!adminLoaded || !lastAt) return;
+  // A panel left open in a background tab does not keep the database awake.
+  if (!adminLoaded || !lastAt || document.visibilityState === 'hidden') return;
   try {
     const r = await api<{ at: string; docs: Records; items: Records; counters: DBData['counters'] }>(`/admin/changes?since=${encodeURIComponent(lastAt)}`, { admin: true });
     lastAt = r.at;
@@ -221,7 +230,7 @@ const onFocus = () => void pull();
 export async function startAdmin(): Promise<'ok' | 'empty' | 'signed-out'> {
   try {
     const r = await api<{ data: Partial<DBData>; at: string; features: Features }>('/admin/state', { admin: true });
-    useSync.setState({ features: r.features });
+    useFeatures.setState(r.features);
     if (!r.data.settings) {
       useSync.setState({ empty: true, ready: true });
       return 'empty';
@@ -236,7 +245,7 @@ export async function startAdmin(): Promise<'ok' | 'empty' | 'signed-out'> {
     unsubscribe = useDB.subscribe((next, prev) => { if (!applying) track(next, prev); });
     clearInterval(poller);
     poller = setInterval(() => void pull(), 30_000);
-    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
     useSync.setState({ ready: true, empty: false });
     return 'ok';
   } catch (e) {
@@ -245,9 +254,9 @@ export async function startAdmin(): Promise<'ok' | 'empty' | 'signed-out'> {
   }
 }
 
-/** First sign-in on an empty database: saves the starting content, with or without the practice records. */
-export async function setUpDatabase(withSamples: boolean): Promise<void> {
-  await api('/admin/seed', { body: { data: createInitialData(withSamples) }, admin: true });
+/** First sign-in on an empty database: saves the starting content. */
+export async function setUpDatabase(): Promise<void> {
+  await api('/admin/seed', { body: { data: createInitialData() }, admin: true });
   await startAdmin();
 }
 
@@ -256,13 +265,10 @@ export async function stopAdmin(): Promise<void> {
   unsubscribe?.();
   unsubscribe = undefined;
   clearInterval(poller);
-  window.removeEventListener('focus', onFocus);
+  document.removeEventListener('visibilitychange', onFocus);
   adminToken.clear();
   adminLoaded = false;
   useSync.setState({ ready: false, empty: false, status: 'idle', error: undefined });
 }
 
 export const isAdminLoaded = () => adminLoaded;
-
-/** The server sends customer WhatsApp messages itself, so the admin panel need not open WhatsApp. */
-export const sendsWhatsApp = () => useSync.getState().features.whatsapp;

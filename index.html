@@ -3,20 +3,38 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Sutar Solutions · Electrical, CCTV and Security Solutions in Goa</title>
-    <meta name="description" content="Sutar Solutions: electrical works, CCTV installation and security systems across Goa since 2017. Get an instant, itemised estimate in about a minute." />
-    <meta name="theme-color" content="#082d36" />
+    <!-- page-tags -->
+    <!-- The build replaces this block for every page: see vite-pages.ts and src/data/pages.ts. -->
+    <title>Sutar Solutions · Electrical, CCTV and Security in Goa</title>
+    <meta name="description" content="Electrical works, CCTV installation and security systems across Goa. Get an itemised price in a minute and book a site visit." />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- /page-tags -->
+    <meta name="theme-color" content="#faf8f5" />
+    <!-- Reference numbers such as SS-2027-0012 are not phone numbers; the real ones are links already. -->
+    <meta name="format-detection" content="telephone=no" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/site.webmanifest" />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content="Sutar Solutions · Any Instant Solutions? Only Sutar Solutions!" />
-    <meta property="og:description" content="Electrical works, CCTV and security systems across Goa. Instant itemised estimates, transparent pricing." />
-    <meta property="og:image" content="/og-image.png" />
+    <!-- Shown until the app has loaded, so the first thing on a slow phone is the logo, not a blank page. -->
+    <style>
+      html { background: #faf8f5; }
+      .boot { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh; }
+      .boot img { width: 84px; height: 84px; animation: boot 1.6s ease-in-out infinite; }
+      .boot p { max-width: 20rem; padding: 1.25rem; text-align: center; font: 17px/1.5 system-ui, sans-serif; color: #0b2d36; }
+      .boot a { color: #ba4b11; font-weight: 600; }
+      @keyframes boot { 50% { opacity: 0.45; } }
+      @media (prefers-reduced-motion: reduce) { .boot img { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot">
+        <img src="/logo-mark.webp" width="84" height="84" alt="Sutar Solutions" />
+        <noscript>
+          <p>This website needs JavaScript. You can also call or WhatsApp us on <a href="tel:+917030866653">+91 70308 66653</a>.</p>
+        </noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

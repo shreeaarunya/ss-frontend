@@ -210,6 +210,8 @@ export interface TeamMember {
   id: string;
   name: string;
   phone: string;
+  /** For job cards while WhatsApp is not connected. */
+  email?: string;
   role: string;
 }
 
@@ -470,6 +472,10 @@ export interface Invoice {
   date: string;
   dueDate: string;
   payments: Payment[];
+  /** The customer pressed "I have paid" on their page. Cleared when a payment is recorded. */
+  paymentClaimedAt?: string;
+  /** The last payment reminder. From then on the customer's page asks for the balance. */
+  remindedAt?: string;
 }
 
 export interface TestReport {
@@ -503,7 +509,21 @@ export interface Notice {
   title: string;
   body: string;
   link?: string;
-  status: 'sent' | 'failed';
+  /**
+   * sending: on its way. sent, delivered, read: how far it got. failed: it did not go out (see error).
+   * off: that channel is not connected. manual: the owner sent it from his own WhatsApp.
+   */
+  status: 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'off' | 'manual';
+  /** Why it did not go out, in plain words. */
+  error?: string;
+  /** The approved WhatsApp template, and what fills its blanks. */
+  template?: { name: string; params: string[] };
+  /** WhatsApp's id for the message: delivery reports refer to it. */
+  messageId?: string;
+  /** On WhatsApp messages: the email that goes out if WhatsApp does not take it. */
+  email?: { to: string; subject: string };
+  /** Where a reply to the email goes, when it is not the business address. */
+  replyTo?: string;
   read: boolean;
 }
 
@@ -595,7 +615,8 @@ export interface SiteContent {
     gallery: MediaRef[];
   };
   services: Record<ServiceId, { headline: string; text: string; image?: MediaRef }>;
-  seo: { title: string; description: string; image?: MediaRef };
+  /** How the home page appears in search results. The other pages: src/data/pages.ts. */
+  seo: { title: string; description: string };
   footer: { blurb: string };
 }
 

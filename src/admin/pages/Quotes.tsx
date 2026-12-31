@@ -26,10 +26,10 @@ export default function Quotes() {
     <>
       <PageHeader
         title="Quotations"
-        description="Final quotations after site visits. Customers accept them from their private link."
+        hint="Final quotations after site visits. Customers accept them from their private link."
         actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => nav(`/admin/quotes/${createQuote().id}`)}>New quotation</Button>}
       />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <Tabs value={tab} onChange={setTab} items={[{ value: 'all', label: 'All', count: quotes.length }, ...(['draft', 'sent', 'accepted', 'declined'] as QuoteStatus[]).map((st) => ({ value: st, label: QUOTE_STATUS[st].label, count: quotes.filter((x) => x.status === st).length }))]} />
         <SearchInput value={q} onChange={setQ} placeholder="Number, customer or phone" />
       </div>
@@ -39,13 +39,13 @@ export default function Quotes() {
         rowKey={(x) => x.id}
         onRowClick={(x) => nav(`/admin/quotes/${x.id}`)}
         columns={[
-          { key: 'n', header: 'Quotation', cell: (x) => <div><p className="font-semibold text-ink-900">{x.number}</p><p className="text-xs text-mist-500">Version {x.version}</p></div> },
-          { key: 'c', header: 'Customer', cell: (x) => <div><p className="font-medium">{x.customer.name || '—'}</p><p className="text-xs text-mist-500">{x.customer.phone ? formatPhone(x.customer.phone) : 'No phone yet'}</p></div> },
-          { key: 't', header: 'Work', cell: (x) => <span className="block max-w-[240px] truncate text-ink-800">{x.title}</span> },
+          { key: 'n', header: 'Quotation', phone: 'note', cell: (x) => <div><p className="font-semibold text-ink-900 max-sm:font-medium max-sm:text-ink-500">{x.number}</p><p className="text-[13px] text-ink-500 max-sm:hidden">Version {x.version}</p></div> },
+          { key: 'c', header: 'Customer', phone: 'title', cell: (x) => <div><p className="font-medium max-sm:font-semibold">{x.customer.name || 'No customer yet'}</p><p className="text-[13px] text-ink-500">{x.customer.phone ? formatPhone(x.customer.phone) : 'No phone yet'}</p></div> },
+          { key: 't', header: 'Work', phone: 'body', cell: (x) => <span className="block truncate text-ink-800 sm:max-w-[240px]">{x.title}</span> },
           { key: 'v', header: 'Total', align: 'right', cell: (x) => <span className="font-semibold tabular-nums">{formatINR(totalsOf(x).total)}</span> },
           { key: 's', header: 'Status', cell: (x) => <StatusBadge map={QUOTE_STATUS} value={x.status} /> },
-          { key: 'd', header: 'Sent', cell: (x) => <span className="whitespace-nowrap text-mist-500">{x.sentAt ? formatDate(x.sentAt) : '—'}</span> },
-          { key: 'vt', header: 'Valid till', cell: (x) => <span className="whitespace-nowrap text-mist-500">{x.sentAt ? formatDate(addDays(x.sentAt, x.validDays)) : '—'}</span> },
+          { key: 'd', header: 'Sent', phone: 'hide', cell: (x) => <span className="whitespace-nowrap text-ink-500">{x.sentAt ? formatDate(x.sentAt) : '—'}</span> },
+          { key: 'vt', header: 'Valid till', phone: 'meta', cell: (x) => <span className="whitespace-nowrap text-ink-500">{x.sentAt ? formatDate(addDays(x.sentAt, x.validDays)) : '—'}</span> },
         ]}
       />
     </>

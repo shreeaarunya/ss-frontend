@@ -33,7 +33,7 @@ export function AreaPicker({ areas, value, onChange, id, invalid }: { areas: Are
 
   return (
     <div ref={box} className="relative">
-      <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-400" aria-hidden />
+      <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" aria-hidden />
       <input
         id={id}
         role="combobox"
@@ -41,8 +41,8 @@ export function AreaPicker({ areas, value, onChange, id, invalid }: { areas: Are
         aria-controls={listId}
         aria-autocomplete="list"
         autoComplete="off"
-        className={cn(inputBase, 'h-11 pl-10 pr-10', invalid && 'border-red-400')}
-        placeholder="Search your area, e.g. Porvorim"
+        className={cn(inputBase, 'h-12 pl-10 pr-10', invalid && 'border-red-400')}
+        placeholder="e.g. Porvorim"
         value={open ? q : value}
         onFocus={() => { setOpen(true); setQ(''); setActive(0); }}
         onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(0); }}
@@ -53,26 +53,26 @@ export function AreaPicker({ areas, value, onChange, id, invalid }: { areas: Are
           if (e.key === 'Escape') setOpen(false);
         }}
       />
-      <ChevronsUpDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mist-400" aria-hidden />
+      <ChevronsUpDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" aria-hidden />
       {open && (
-        <ul id={listId} role="listbox" className="absolute z-30 mt-1.5 max-h-72 w-full overflow-auto rounded-xl border border-mist-200 bg-white p-1 shadow-lift">
-          {filtered.length === 0 && <li className="px-3 py-2.5 text-sm text-mist-500">No match. Pick the nearest town.</li>}
+        <ul id={listId} role="listbox" className="absolute z-30 mt-1.5 max-h-[min(18rem,45dvh)] w-full overflow-auto overscroll-contain rounded-2xl border border-mist-200 bg-white p-1.5 shadow-lift">
+          {filtered.length === 0 && <li className="px-3 py-2.5 text-[15px] text-ink-500">No match. Pick the nearest town.</li>}
           {filtered.map((a, i) => {
             const showHead = i === 0 || filtered[i - 1].district !== a.district;
             return (
               <li key={a.name}>
-                {showHead && <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-mist-400">{a.district}</div>}
+                {showHead && <div className="px-3 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-wider text-ink-500">{a.district}</div>}
                 <button
                   type="button"
                   role="option"
                   aria-selected={a.name === value}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => choose(a.name)}
-                  className={cn('flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm', i === active ? 'bg-mist-100' : '', a.name === value && 'font-semibold')}
+                  className={cn('flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 text-left text-[15px] lg:min-h-[36px] lg:text-sm', i === active ? 'bg-mist-100' : '', a.name === value && 'font-semibold')}
                 >
                   <span>
                     {a.name}
-                    <span className="ml-2 text-xs text-mist-400">{a.taluka}</span>
+                    <span className="ml-2 text-[13px] text-ink-500">{a.taluka}</span>
                   </span>
                   {a.name === value && <Check className="h-4 w-4 text-flame-500" />}
                 </button>

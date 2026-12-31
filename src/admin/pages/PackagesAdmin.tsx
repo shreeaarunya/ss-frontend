@@ -9,7 +9,7 @@ import { useTitle, usePricing } from '@/lib/hooks';
 import { formatINR, formatRange } from '@/lib/utils';
 import { estimate } from '@/lib/pricing/engine';
 import { SERVICE_NAMES } from '@/lib/pricing/defaults';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClass } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Feedback';
 import { Drawer } from '@/components/ui/Overlay';
 import { Field, Input, Select, Switch, Textarea } from '@/components/ui/Field';
@@ -21,16 +21,14 @@ function PackageRow({ p, onEdit }: { p: Package; onEdit: () => void }) {
   const upsert = useDB((s) => s.upsertPackage);
   const e = useMemo(() => estimate(p.input, ctx), [p.input, ctx]);
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-mist-200 p-4 sm:flex-row sm:items-center">
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 font-semibold">{p.name}{p.badge && <Badge tone="flame">{p.badge}</Badge>}</p>
-        <p className="truncate text-sm text-mist-500">{SERVICE_NAMES[p.service]} · {e.summary}</p>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-ink-900/[0.08] p-4">
+      <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-4rem)]">
+        <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">{p.name}{p.badge && <Badge tone="flame">{p.badge}</Badge>}</p>
+        <p className="mt-0.5 text-[14px] leading-snug text-ink-500">{SERVICE_NAMES[p.service]} · {e.summary}</p>
       </div>
-      <p className="font-semibold tabular-nums">{formatRange(e.low, e.high)}</p>
-      <div className="flex items-center gap-2">
-        <Switch checked={p.active} onChange={(v) => upsert({ ...p, active: v })} />
-        <button type="button" onClick={onEdit} className="rounded-lg p-1.5 text-mist-400 hover:bg-mist-100 hover:text-ink-900" aria-label={`Edit ${p.name}`}><Pencil className="h-4 w-4" /></button>
-      </div>
+      <button type="button" onClick={onEdit} className="grid h-10 w-10 place-items-center rounded-full text-ink-500 hover:bg-mist-100 hover:text-ink-900 max-sm:-mr-2 max-sm:self-start sm:order-last" aria-label={`Edit ${p.name}`}><Pencil className="h-4 w-4" /></button>
+      <p className="mr-auto font-semibold tabular-nums sm:mr-0">{formatRange(e.low, e.high)}</p>
+      <Switch checked={p.active} onChange={(v) => upsert({ ...p, active: v })} name={`Show ${p.name} on the website`} />
     </div>
   );
 }
@@ -43,7 +41,7 @@ export default function PackagesAdmin() {
 
   return (
     <>
-      <PageHeader title="Packages and offers" description="Ready packages on the website, offer codes for the estimator, and referral rewards." actions={<a href="/offers" target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[15px] font-medium ring-1 ring-inset ring-black/[0.12] hover:bg-mist-50"><ExternalLink className="h-4 w-4" />View on website</a>} />
+      <PageHeader title="Packages and offers" hint="Ready packages on the website, offer codes for the estimator, and referral rewards." actions={<a href="/offers" target="_blank" rel="noopener noreferrer" className={buttonClass('outline')}><ExternalLink className="h-4 w-4" />View on website</a>} />
       <div className="grid gap-6 xl:grid-cols-2">
         <Section title="Packages" description="Prices are worked out live from your price list.">
           <div className="space-y-3">{state.packages.map((p) => <PackageRow key={p.id} p={p} onEdit={() => setPkg(structuredClone(p))} />)}</div>
@@ -57,15 +55,15 @@ export default function PackagesAdmin() {
               onRowClick={(c) => setCoupon({ c: { ...c }, original: c.code })}
               columns={[
                 { key: 'c', header: 'Code', cell: (c) => <span className="font-mono font-bold">{c.code}</span> },
-                { key: 'l', header: 'Offer', cell: (c) => <span className="text-mist-700">{c.label}</span> },
-                { key: 'v', header: 'Value', cell: (c) => (c.type === 'percent' ? `${c.value}% (max ${formatINR(c.maxDiscount)})` : formatINR(c.value)) },
+                { key: 'l', header: 'Offer', cell: (c) => <span className="text-ink-700">{c.label}</span> },
+                { key: 'v', header: 'Value', phone: 'note', cell: (c) => (c.type === 'percent' ? `${c.value}% (max ${formatINR(c.maxDiscount)})` : formatINR(c.value)) },
                 { key: 'a', header: 'Status', cell: (c) => <Badge tone={c.active ? 'green' : 'neutral'} dot>{c.active ? 'Active' : 'Off'}</Badge> },
               ]}
             />
           </Section>
           <Section title="Referral programme" description="Rewards for customers who bring their friends.">
-            <p className="text-sm text-mist-700">{state.settings.referral.enabled ? describeProgram(state.settings.referral) : 'Referrals are switched off.'}</p>
-            <Link to="/admin/referrals" className="mt-3 inline-flex h-9 items-center rounded-full bg-ink-900 px-4 text-sm font-medium text-white hover:bg-ink-800">Manage referrals</Link>
+            <p className="text-[15px] sm:text-sm text-ink-700">{state.settings.referral.enabled ? describeProgram(state.settings.referral) : 'Referrals are switched off.'}</p>
+            <Link to="/admin/referrals" className={buttonClass('dark', 'sm', false, 'mt-3')}>Manage referrals</Link>
           </Section>
         </div>
       </div>

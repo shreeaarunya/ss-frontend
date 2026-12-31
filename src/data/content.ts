@@ -62,15 +62,17 @@ export const DEFAULT_SETTINGS: Settings = {
       'Sutar Solutions may cancel a referral that looks fake or self-made.',
     ],
   },
-  team: [
-    { id: 'tm_owner', name: 'Sankesh Sutar', phone: '917030866653', role: 'Owner' },
-    { id: 'tm_1', name: 'Rohan Naik', phone: '9876543201', role: 'Technician' },
-    { id: 'tm_2', name: 'Suraj Gawas', phone: '9876543202', role: 'Technician' },
-  ],
+  team: [{ id: 'tm_owner', name: 'Sankesh Sutar', phone: '917030866653', role: 'Owner' }],
   slots: ['10:00 AM', '12:00 PM', '3:00 PM', '5:00 PM'],
   closedDays: [0],
   siteUrl: '',
 };
+
+/** Made-up technicians for the preview. */
+export const SAMPLE_TEAM: Settings['team'] = [
+  { id: 'tm_1', name: 'Rohan Naik', phone: '9876543201', role: 'Technician' },
+  { id: 'tm_2', name: 'Suraj Gawas', phone: '9876543202', role: 'Technician' },
+];
 
 export interface Offering {
   title: string;

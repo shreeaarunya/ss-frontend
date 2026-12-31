@@ -1,7 +1,6 @@
-// The preview's data layer. Everything is kept in the browser (localStorage) so
-// the site and the admin panel work end to end without a server. Each action
-// maps one-to-one onto a future API endpoint; swap the bodies for fetch calls
-// when the backend is ready.
+// All the business data and what can be done with it. The admin panel runs these actions in the
+// browser; with a backend, sync.ts sends what changed to the server. In the preview everything stays
+// in this browser (localStorage), so the site and the panel work end to end without a server.
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type {
@@ -9,24 +8,27 @@ import type {
   PriceItem, Project, Promotion, Quote, QuoteStatus, Referral, ServiceId, Settings, SiteContent, TestReport, Testimonial, Ticket, TicketStatus,
 } from '@/types';
 import { SAMPLE_AREAS, SAMPLE_COUPONS, SAMPLE_ESTIMATOR, SAMPLE_PRICE_ITEMS } from '@/data/catalog';
-import { DEFAULT_FAQS, DEFAULT_PACKAGES, DEFAULT_SETTINGS, SAMPLE_PROJECTS, SAMPLE_TESTIMONIALS } from '@/data/content';
+import { DEFAULT_FAQS, DEFAULT_PACKAGES, DEFAULT_SETTINGS, SAMPLE_PROJECTS, SAMPLE_TEAM, SAMPLE_TESTIMONIALS } from '@/data/content';
 import { DEFAULT_SITE, samplePromotions } from '@/data/site';
+import { useFeatures } from './features';
 import { deleteStored } from '@/lib/media';
 import { buildDemo } from '@/data/demo';
 import { estimate, type PricingContext } from '@/lib/pricing/engine';
 import * as msg from '@/lib/messages';
-import { linesFromEstimate, optionName, totalsOf } from '@/lib/quote';
+import type { NewNotice } from '@/lib/messages';
+import { linesFromEstimate, nextPayment, optionName, totalsOf } from '@/lib/quote';
 import { checklistFor, devicesFromLines } from '@/lib/jobs';
 import {
-  availableCredits, checkReferral, phoneKey, REFERRAL_COUPON, REFERRAL_REASONS, referralCode, referralEarnedText, referralJoinedText, rewardFor, withWelcomeOffer,
+  availableCredits, checkReferral, phoneKey, REFERRAL_COUPON, REFERRAL_REASONS, referralCode, referralEarnedNotices, referralJoinedNotices, rewardFor, withWelcomeOffer,
 } from '@/lib/referrals';
 import { PREVIEW } from '@/lib/config';
-import { addDays, addMonths, dayKey, formatINR, iso, pad, sum, token, uid } from '@/lib/utils';
+import { addDays, addMonths, dayKey, formatDay, formatINR, iso, pad, sum, token, uid } from '@/lib/utils';
 import { summaryNumbers } from '@/lib/insights';
 
 export const STORAGE_KEY = 'sutar-solutions-demo';
 // 2: website content, promotions and the photo library. 3: new design defaults (photos, palette). 4: referrals.
-const VERSION = 5;
+// 5: the CCTV package builder. 6: alerts with their delivery status. 7: the New Year offer.
+const VERSION = 7;
 
 type CounterKey = 'lead' | 'quote' | 'job' | 'amc' | 'ticket' | 'invoice' | 'report';
 
@@ -73,8 +75,12 @@ const NO_RECORDS = {
   counters: { lead: 0, quote: 0, job: 0, amc: 0, ticket: 0, invoice: 0, report: 0 },
 };
 
-/** The starting content. `demo` adds the practice records (enquiries, quotations, jobs…); the live site starts without them. */
-export function createInitialData(demo = PREVIEW): DBData {
+/**
+ * The starting content. The preview adds sample jobs, reviews, technicians and practice records.
+ * A live site starts with none of them, and with the offers and codes switched off, so visitors
+ * never see anything made up.
+ */
+export function createInitialData(): DBData {
   const base = {
     settings: structuredClone(DEFAULT_SETTINGS),
     priceItems: structuredClone(SAMPLE_PRICE_ITEMS),
@@ -82,32 +88,37 @@ export function createInitialData(demo = PREVIEW): DBData {
     areas: structuredClone(SAMPLE_AREAS),
     coupons: structuredClone(SAMPLE_COUPONS),
     packages: structuredClone(DEFAULT_PACKAGES),
-    projects: structuredClone(SAMPLE_PROJECTS),
-    testimonials: structuredClone(SAMPLE_TESTIMONIALS),
+    projects: PREVIEW ? structuredClone(SAMPLE_PROJECTS) : [],
+    testimonials: PREVIEW ? structuredClone(SAMPLE_TESTIMONIALS) : [],
     faqs: structuredClone(DEFAULT_FAQS),
     site: structuredClone(DEFAULT_SITE),
     promotions: samplePromotions(),
     media: [] as MediaItem[],
   };
-  return { ...base, ...(demo ? buildDemo(pricingContext(base), base.settings) : structuredClone(NO_RECORDS)) };
+  if (PREVIEW) {
+    base.settings.team = [...base.settings.team, ...structuredClone(SAMPLE_TEAM)];
+    return { ...base, ...buildDemo(pricingContext(base), base.settings) };
+  }
+  base.coupons = base.coupons.map((c) => ({ ...c, active: false }));
+  base.promotions = base.promotions.map((p) => ({ ...p, active: false }));
+  return { ...base, ...structuredClone(NO_RECORDS) };
 }
 
 // With a backend, the data lives on the server: nothing is kept in this browser.
 const noStorage = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
 
-type NewNotice = Omit<Notice, 'id' | 'status' | 'read' | 'at'> & { read?: boolean };
-
 interface Actions {
   // ---- public website ----
   submitEstimate: (a: { input: EstimateInput; contact: ContactInput; source: LeadSource; referral?: string; kind?: 'estimate' | 'package'; packageName?: string }) => Lead;
   submitEnquiry: (a: { kind: Exclude<LeadKind, 'estimate' | 'package'>; service: ServiceId; contact: ContactInput; area: string; company?: string; attachments?: string[]; source: LeadSource }) => Lead;
-  bookVisit: (leadId: string, date: string, slot: string, by?: 'customer' | 'owner') => void;
-  cancelVisit: (leadId: string) => void;
+  /** Actions that return a notice give the message to the customer or technician, so the panel can say how it goes out. */
+  bookVisit: (leadId: string, date: string, slot: string, by?: 'customer' | 'owner') => Notice | undefined;
+  cancelVisit: (leadId: string, by?: 'customer' | 'owner') => void;
   acceptQuote: (quoteId: string) => void;
   claimPayment: (quoteId: string, amount: number) => void;
-  raiseTicket: (a: { name: string; phone: string; area: string; service: ServiceId; category: string; description: string; photo?: string; reference?: string }) => Ticket;
+  raiseTicket: (a: { name: string; phone: string; email?: string; area: string; service: ServiceId; category: string; description: string; photo?: string; reference?: string }) => Ticket;
   // ---- enquiries ----
-  addManualLead: (a: { name: string; phone: string; area: string; service: ServiceId; source: LeadSource; message?: string }) => Lead;
+  addManualLead: (a: { name: string; phone: string; email?: string; area: string; service: ServiceId; source: LeadSource; message?: string }) => Lead;
   updateLead: (id: string, patch: Partial<Lead>) => void;
   setLeadStatus: (id: string, status: LeadStatus, reason?: string) => void;
   markContacted: (id: string, how: string) => void;
@@ -116,36 +127,37 @@ interface Actions {
   // ---- quotations ----
   createQuote: (leadId?: string) => Quote;
   saveQuote: (q: Quote) => void;
-  sendQuote: (id: string) => Quote | undefined;
+  sendQuote: (id: string) => Notice | undefined;
   setQuoteStatus: (id: string, status: QuoteStatus) => void;
   deleteQuote: (id: string) => void;
   // ---- jobs ----
   createJob: (quoteId: string, date: string, slot: string, technician: string) => Job | undefined;
   updateJob: (id: string, patch: Partial<Job>) => void;
   toggleChecklist: (jobId: string, itemId: string) => void;
-  completeJob: (id: string) => void;
+  completeJob: (id: string) => Notice | undefined;
+  sendJobCard: (id: string) => Notice | undefined;
   // ---- AMC ----
   createAmc: (c: Omit<AmcContract, 'id' | 'number'>) => AmcContract;
   updateAmc: (id: string, patch: Partial<AmcContract>) => void;
   logAmcVisit: (id: string) => void;
-  renewAmc: (id: string) => void;
-  remindAmc: (id: string) => void;
+  renewAmc: (id: string) => Notice | undefined;
+  remindAmc: (id: string) => Notice | undefined;
   // ---- referrals ----
   /** Links an enquiry to the customer who referred it. Returns an error message, or nothing when it worked. */
   linkReferral: (leadId: string, code: string) => string | undefined;
   updateReferral: (id: string, patch: Partial<Referral>) => void;
   /** Gives the referrer their credit by hand, e.g. when the friend paid in cash without a job card. */
-  markReferralEarned: (id: string, reward?: number) => void;
+  markReferralEarned: (id: string, reward?: number) => Notice | undefined;
   /** Takes the customer's unused referral credit off this quotation. Returns the amount. */
   applyReferralCredit: (quoteId: string) => number;
   removeReferralCredit: (quoteId: string) => void;
   // ---- service requests ----
   updateTicket: (id: string, patch: Partial<Ticket>) => void;
-  addTicketUpdate: (id: string, text: string, status?: TicketStatus) => void;
+  addTicketUpdate: (id: string, text: string, status?: TicketStatus) => Notice | undefined;
   // ---- invoices ----
   createInvoice: (quoteId: string) => Invoice | undefined;
   addPayment: (invoiceId: string, p: Omit<Payment, 'id'>) => void;
-  remindPayment: (invoiceId: string) => void;
+  remindPayment: (invoiceId: string) => Notice | undefined;
   // ---- catalogue and settings ----
   upsertPriceItem: (item: PriceItem) => void;
   deletePriceItem: (id: string) => void;
@@ -167,9 +179,10 @@ interface Actions {
   saveTestReport: (r: Omit<TestReport, 'id' | 'number'> & { id?: string; number?: string }) => TestReport;
   // ---- alerts ----
   markNoticesRead: () => void;
+  markNoticeRead: (id: string) => void;
   sendDailySummary: () => void;
-  sendTestAlert: () => void;
-  logNotice: (n: NewNotice) => void;
+  /** The owner opened his own WhatsApp with this message. */
+  markSentByHand: (id: string) => void;
   resetDemo: () => void;
   // ---- website ----
   /** Replaces whole sections of the site content, e.g. { home: {...} }. */
@@ -183,14 +196,26 @@ interface Actions {
 
 export type DB = DBData & Actions;
 
+/** The email address this customer gave, on this record or on another one with the same mobile number. */
+export function emailOf(s: Pick<DBData, 'leads' | 'quotes' | 'amc'>, c: { phone: string; email?: string }): string | undefined {
+  const key = phoneKey(c.phone);
+  if (c.email || !key) return c.email || undefined;
+  return [...s.leads, ...s.quotes.map((q) => q.customer), ...s.amc.map((a) => a.customer)].find((x) => x.email && phoneKey(x.phone) === key)?.email;
+}
+
 const nowIso = () => iso();
 const act = (text: string, by?: string) => ({ id: uid('ac_'), at: nowIso(), text, by });
 
 export const useDB = create<DB>()(
   persist(
     (set, get) => {
-      const notice = (n: NewNotice): Notice => ({ id: uid('nt_'), at: nowIso(), status: 'sent', read: n.read ?? n.audience !== 'owner', ...n });
-      const addNotices = (list: NewNotice[]) => set((s) => ({ notices: [...list.map(notice), ...s.notices].slice(0, 400) }));
+      /** Adds messages to Alerts; the server sends them. Only the app alerts count as unread. */
+      const addNotices = (list: NewNotice[]): Notice | undefined => {
+        const made = msg.route(list, useFeatures.getState(), (phone) => emailOf(get(), { phone }))
+          .map((n): Notice => ({ ...n, id: uid('nt_'), at: nowIso(), status: PREVIEW || n.channel === 'push' ? 'sent' : 'sending', read: n.channel !== 'push' }));
+        set((s) => ({ notices: [...made, ...s.notices].slice(0, 400) }));
+        return made.find((n) => n.channel === 'whatsapp') ?? made.find((n) => n.channel === 'email');
+      };
       const nextNumber = (k: CounterKey) => {
         const n = get().counters[k] + 1;
         set((s) => ({ counters: { ...s.counters, [k]: n } }));
@@ -201,14 +226,7 @@ export const useDB = create<DB>()(
       const tierName = (l: Lead) => (l.estimate ? optionName(l.estimate, get().estimator.tiers) : undefined);
 
       const announceLead = (lead: Lead) => {
-        const s = get().settings;
-        const email = msg.ownerEnquiryEmail(lead, s, tierName(lead));
-        addNotices([
-          { channel: 'whatsapp', audience: 'owner', to: s.ownerWhatsapp, title: lead.urgent ? `URGENT ${lead.ref}` : `New enquiry ${lead.ref}`, body: msg.ownerEnquiryText(lead, s, tierName(lead)), link: `/admin/enquiries/${lead.id}` },
-          { channel: 'email', audience: 'owner', to: s.alertEmail, title: email.subject, body: email.body, link: `/admin/enquiries/${lead.id}` },
-          { channel: 'push', audience: 'owner', to: 'Admin app', title: lead.urgent ? `Urgent: ${lead.name}, ${lead.area}` : `New enquiry from ${lead.name}`, body: lead.estimate ? `${lead.estimate.summary} · ${lead.area}` : lead.message ?? lead.area, link: `/admin/enquiries/${lead.id}` },
-          { channel: 'whatsapp', audience: 'customer', to: lead.phone, title: `Confirmation to ${lead.name}`, body: msg.customerEnquiryText(lead, s) },
-        ]);
+        addNotices(msg.enquiryNotices(lead, get().settings, tierName(lead)));
       };
 
       const newLead = (fields: Omit<Lead, 'id' | 'ref' | 'token' | 'createdAt' | 'updatedAt' | 'referralCode' | 'notes' | 'activity' | 'status'> & { activityText: string }): Lead => {
@@ -236,18 +254,17 @@ export const useDB = create<DB>()(
         };
         set((s) => ({ referrals: [r, ...s.referrals] }));
         patchLead(friend.id, (l) => ({ ...l, source: 'referral', referredBy: referrer.referralCode, activity: [...l.activity, act(`Referred by ${referrer.name} (code ${referrer.referralCode})`)] }));
-        addNotices([{ channel: 'whatsapp', audience: 'customer', to: referrer.phone, title: `Referral update to ${referrer.name}`, body: referralJoinedText(r, get().settings) }]);
+        addNotices(referralJoinedNotices(r, get().settings));
       };
 
-      const earn = (r: Referral, reward: number) => {
+      const earn = (r: Referral, reward: number): Notice | undefined => {
         const p = get().settings.referral;
         if (reward <= 0) {
           setReferral(r.id, (x) => ({ ...x, status: 'cancelled', reward: 0, note: `The job was below the ${formatINR(p.minJobValue)} minimum` }));
-          return;
+          return undefined;
         }
         setReferral(r.id, (x) => ({ ...x, status: 'earned', reward, earnedAt: nowIso() }));
-        const done = get().referrals.find((x) => x.id === r.id)!;
-        addNotices([{ channel: 'whatsapp', audience: 'customer', to: r.referrer.phone, title: `Referral reward to ${r.referrer.name}`, body: referralEarnedText(done, get().settings) }]);
+        return addNotices(referralEarnedNotices({ ...r, reward }, get().settings));
       };
 
       /** The friend's job reached the point the programme pays out on. */
@@ -320,19 +337,18 @@ export const useDB = create<DB>()(
         bookVisit: (leadId, date, slot, by = 'customer') => {
           patchLead(leadId, (l) => ({
             ...l, visit: { date, slot, status: 'booked' }, status: l.status === 'new' || l.status === 'contacted' ? 'visit' : l.status,
-            activity: [...l.activity, act(`Site visit ${l.visit ? 'moved' : 'booked'} for ${date} at ${slot}`, by === 'owner' ? get().settings.ownerName : undefined)],
+            activity: [...l.activity, act(`Site visit ${l.visit ? 'moved to' : 'booked for'} ${formatDay(date)} at ${slot}`, by === 'owner' ? get().settings.ownerName : undefined)],
           }));
           const lead = get().leads.find((l) => l.id === leadId);
-          if (!lead?.visit) return;
-          const s = get().settings;
-          addNotices([
-            { channel: 'whatsapp', audience: 'owner', to: s.ownerWhatsapp, title: `Site visit booked ${lead.ref}`, body: msg.visitOwnerText(lead, lead.visit, s), link: `/admin/enquiries/${lead.id}`, read: by === 'owner' },
-            { channel: 'whatsapp', audience: 'customer', to: lead.phone, title: `Visit confirmation to ${lead.name}`, body: msg.visitCustomerText(lead, lead.visit, s) },
-          ]);
+          return lead?.visit && addNotices(msg.visitNotices(lead, lead.visit, get().settings, by));
         },
 
-        cancelVisit: (leadId) =>
-          patchLead(leadId, (l) => ({ ...l, visit: l.visit ? { ...l.visit, status: 'cancelled' } : undefined, status: l.status === 'visit' ? 'contacted' : l.status, activity: [...l.activity, act('Site visit cancelled')] })),
+        cancelVisit: (leadId, by = 'customer') => {
+          const lead = get().leads.find((l) => l.id === leadId);
+          if (lead?.visit?.status !== 'booked') return;
+          patchLead(leadId, (l) => ({ ...l, visit: { ...lead.visit!, status: 'cancelled' }, status: l.status === 'visit' ? 'contacted' : l.status, activity: [...l.activity, act('Site visit cancelled', by === 'owner' ? get().settings.ownerName : undefined)] }));
+          if (by === 'customer') addNotices(msg.visitCancelledNotices(lead, lead.visit, get().settings));
+        },
 
         acceptQuote: (quoteId) => {
           const q = get().quotes.find((x) => x.id === quoteId);
@@ -340,40 +356,36 @@ export const useDB = create<DB>()(
           set((s) => ({ quotes: s.quotes.map((x) => (x.id === quoteId ? { ...x, status: 'accepted', acceptedAt: nowIso(), updatedAt: nowIso() } : x)) }));
           if (q.leadId) patchLead(q.leadId, (l) => ({ ...l, status: 'won', activity: [...l.activity, act(`Quotation ${q.number} accepted by the customer`)] }));
           friendMilestone(q.leadId, 'accepted', totalsOf(q).total);
-          const s = get().settings;
-          addNotices([
-            { channel: 'whatsapp', audience: 'owner', to: s.ownerWhatsapp, title: `Quotation accepted ${q.number}`, body: msg.quoteAcceptedOwnerText(q), link: `/admin/quotes/${q.id}` },
-            { channel: 'push', audience: 'owner', to: 'Admin app', title: `${q.customer.name} accepted ${q.number}`, body: 'Confirm the advance and schedule the job.', link: `/admin/quotes/${q.id}` },
-          ]);
+          addNotices(msg.quoteAcceptedNotices(q, get().settings));
         },
 
         claimPayment: (quoteId, amount) => {
-          const q = get().quotes.find((x) => x.id === quoteId);
+          const { quotes, jobs, invoices, settings } = get();
+          const q = quotes.find((x) => x.id === quoteId);
           if (!q) return;
-          set((s) => ({ quotes: s.quotes.map((x) => (x.id === quoteId ? { ...x, paymentClaimedAt: nowIso() } : x)) }));
-          const s = get().settings;
-          addNotices([{ channel: 'whatsapp', audience: 'owner', to: s.ownerWhatsapp, title: `Payment to check ${q.number}`, body: msg.paymentClaimedOwnerText(q, amount), link: `/admin/quotes/${q.id}` }]);
+          const invoice = invoices.find((i) => i.quoteId === quoteId);
+          const finished = jobs.find((j) => j.quoteId === quoteId)?.status === 'completed';
+          const inv = nextPayment(q, invoice, finished, settings.advancePercent)?.kind === 'balance' ? invoice : undefined;
+          set((s) => (inv
+            ? { invoices: s.invoices.map((i) => (i.id === inv.id ? { ...i, paymentClaimedAt: nowIso() } : i)) }
+            : { quotes: s.quotes.map((x) => (x.id === quoteId ? { ...x, paymentClaimedAt: nowIso() } : x)) }));
+          addNotices(msg.paymentClaimedNotices(q, amount, settings, inv));
         },
 
-        raiseTicket: ({ name, phone, area, service, category, description, photo, reference }) => {
+        raiseTicket: ({ name, phone, email, area, service, category, description, photo, reference }) => {
           const n = nextNumber('ticket');
           const t: Ticket = {
-            id: uid('tk_'), number: `SR-${pad(n)}`, token: token(), createdAt: nowIso(), customer: { name: name.trim(), phone, area }, service, category, description, photo, reference,
+            id: uid('tk_'), number: `SR-${pad(n)}`, token: token(), createdAt: nowIso(), customer: { name: name.trim(), phone, email: email?.trim() || undefined, area }, service, category, description, photo, reference,
             status: 'open', updates: [],
           };
           set((s) => ({ tickets: [t, ...s.tickets] }));
-          const st = get().settings;
-          addNotices([
-            { channel: 'whatsapp', audience: 'owner', to: st.ownerWhatsapp, title: `Service request ${t.number}`, body: msg.ticketOwnerText(t), link: '/admin/support' },
-            { channel: 'push', audience: 'owner', to: 'Admin app', title: `Service request from ${t.customer.name}`, body: `${t.category} · ${t.customer.area}`, link: '/admin/support' },
-            { channel: 'whatsapp', audience: 'customer', to: phone, title: `Request confirmation to ${t.customer.name}`, body: msg.ticketCustomerText(t, st) },
-          ]);
+          addNotices(msg.ticketNotices(t, get().settings));
           return t;
         },
 
         // ---------------------------------------------------------------- enquiries
-        addManualLead: ({ name, phone, area, service, source, message }) =>
-          newLead({ kind: 'contact', service, name, phone, area, message, source, urgent: false, activityText: `Enquiry added by ${get().settings.ownerName} (${source})` }),
+        addManualLead: ({ name, phone, email, area, service, source, message }) =>
+          newLead({ kind: 'contact', service, name: name.trim(), phone, email: email?.trim() || undefined, area, message, source, urgent: false, activityText: `Enquiry added by ${get().settings.ownerName} (${source})` }),
 
         updateLead: (id, patch) => patchLead(id, (l) => ({ ...l, ...patch })),
 
@@ -427,9 +439,8 @@ export const useDB = create<DB>()(
             quotes: s.quotes.map((x) => (x.id === id ? { ...x, status: x.status === 'accepted' ? 'accepted' : 'sent', sentAt: nowIso(), updatedAt: nowIso(), versions: x.versions.length ? x.versions : [{ version: 1, at: nowIso(), total }] } : x)),
           }));
           const q = get().quotes.find((x) => x.id === id)!;
-          if (q.leadId) patchLead(q.leadId, (l) => ({ ...l, status: l.status === 'won' ? 'won' : 'quoted', activity: [...l.activity, act(`Quotation ${q.number} sent on WhatsApp`, get().settings.ownerName)] }));
-          addNotices([{ channel: 'whatsapp', audience: 'customer', to: q.customer.phone, title: `Quotation ${q.number} to ${q.customer.name}`, body: msg.quoteCustomerText(q, get().settings) }]);
-          return q;
+          if (q.leadId) patchLead(q.leadId, (l) => ({ ...l, status: l.status === 'won' ? 'won' : 'quoted', activity: [...l.activity, act(`Quotation ${q.number} sent to the customer`, get().settings.ownerName)] }));
+          return addNotices(msg.toCustomer(msg.quotationMessage(q, get().settings), q.customer, `Quotation ${q.number} to ${q.customer.name}`));
         },
 
         setQuoteStatus: (id, status) => {
@@ -459,7 +470,7 @@ export const useDB = create<DB>()(
             status: 'scheduled', checklist: checklistFor(q.service), devices: devicesFromLines(q.lines), value: t.total, materialsCost: t.cost, notes: '',
           };
           set((s) => ({ jobs: [job, ...s.jobs] }));
-          if (q.leadId) patchLead(q.leadId, (l) => ({ ...l, activity: [...l.activity, act(`Job ${job.number} scheduled for ${date} with ${technician}`, get().settings.ownerName)] }));
+          if (q.leadId) patchLead(q.leadId, (l) => ({ ...l, activity: [...l.activity, act(`Job ${job.number} planned for ${formatDay(date)} with ${technician}`, get().settings.ownerName)] }));
           return job;
         },
 
@@ -471,12 +482,17 @@ export const useDB = create<DB>()(
         completeJob: (id) => {
           set((s) => ({ jobs: s.jobs.map((j) => (j.id === id ? { ...j, status: 'completed', completedAt: nowIso(), checklist: j.checklist.map((c) => ({ ...c, done: true })) } : j)) }));
           const job = get().jobs.find((j) => j.id === id);
-          if (!job) return;
-          const s = get().settings;
+          if (!job) return undefined;
           const lead = job.leadId ? get().leads.find((l) => l.id === job.leadId) : undefined;
           if (lead) patchLead(lead.id, (l) => ({ ...l, status: 'won', activity: [...l.activity, act(`Job ${job.number} completed and handed over`, job.technician)] }));
-          addNotices([{ channel: 'whatsapp', audience: 'customer', to: job.customer.phone, title: `Handover and review request to ${job.customer.name}`, body: msg.jobDoneCustomerText(job, s, lead?.token) }]);
+          const sent = addNotices(msg.toCustomer(msg.jobDoneMessage(job, get().settings, lead?.token), job.customer, `Handover and review request to ${job.customer.name}`));
           friendMilestone(job.leadId, 'completed', job.value);
+          return sent;
+        },
+        sendJobCard: (id) => {
+          const job = get().jobs.find((j) => j.id === id);
+          const tech = job && get().settings.team.find((t) => t.name === job.technician);
+          return job && (tech?.phone || tech?.email) ? addNotices(msg.jobCardNotices(job, tech, get().settings)) : undefined;
         },
 
         // ---------------------------------------------------------------- referrals
@@ -494,11 +510,11 @@ export const useDB = create<DB>()(
         markReferralEarned: (id, reward) => {
           const s = get();
           const r = s.referrals.find((x) => x.id === id);
-          if (!r || r.status === 'redeemed') return;
+          if (!r || r.status === 'redeemed') return undefined;
           const q = s.quotes.find((x) => x.leadId === r.friend.leadId && x.status === 'accepted');
           const value = q ? totalsOf(q).total : s.leads.find((l) => l.id === r.friend.leadId)?.estimate?.total ?? 0;
           // Given by hand, so the minimum job value does not apply.
-          earn(r, reward ?? rewardFor({ ...s.settings.referral, minJobValue: 0 }, value));
+          return earn(r, reward ?? rewardFor({ ...s.settings.referral, minJobValue: 0 }, value));
         },
         applyReferralCredit: (quoteId) => applyCredit(quoteId),
         removeReferralCredit: (quoteId) => releaseCredit(quoteId),
@@ -524,11 +540,11 @@ export const useDB = create<DB>()(
             }),
           }));
           const a = get().amc.find((x) => x.id === id);
-          if (a) addNotices([{ channel: 'whatsapp', audience: 'customer', to: a.customer.phone, title: `AMC renewed for ${a.customer.name}`, body: `Hi ${a.customer.name.split(' ')[0]}, your ${a.plan} AMC is renewed until ${a.end}. Thank you!\n– ${get().settings.businessName}` }]);
+          return a && addNotices(msg.toCustomer(msg.amcRenewedMessage(a, get().settings), a.customer, `AMC renewed for ${a.customer.name}`));
         },
         remindAmc: (id) => {
           const a = get().amc.find((x) => x.id === id);
-          if (a) addNotices([{ channel: 'whatsapp', audience: 'customer', to: a.customer.phone, title: `AMC reminder to ${a.customer.name}`, body: msg.amcReminderText(a, get().settings) }]);
+          return a && addNotices(msg.toCustomer(msg.amcReminderMessage(a, get().settings), a.customer, `AMC reminder to ${a.customer.name}`));
         },
 
         // ---------------------------------------------------------------- service requests
@@ -536,7 +552,7 @@ export const useDB = create<DB>()(
         addTicketUpdate: (id, text, status) => {
           set((s) => ({ tickets: s.tickets.map((t) => (t.id === id ? { ...t, status: status ?? t.status, updates: [...t.updates, act(text, get().settings.ownerName)] } : t)) }));
           const t = get().tickets.find((x) => x.id === id);
-          if (t) addNotices([{ channel: 'whatsapp', audience: 'customer', to: t.customer.phone, title: `Update on ${t.number} to ${t.customer.name}`, body: msg.ticketUpdateText(t, text, get().settings) }]);
+          return t && addNotices(msg.ticketUpdateNotices(t, text, get().settings));
         },
 
         // ---------------------------------------------------------------- invoices
@@ -553,10 +569,13 @@ export const useDB = create<DB>()(
           set((s) => ({ invoices: [inv, ...s.invoices] }));
           return inv;
         },
-        addPayment: (invoiceId, p) => set((s) => ({ invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, payments: [...i.payments, { ...p, id: uid('py_') }] } : i)) })),
+        addPayment: (invoiceId, p) => set((s) => ({ invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, payments: [...i.payments, { ...p, id: uid('py_') }], paymentClaimedAt: undefined } : i)) })),
         remindPayment: (invoiceId) => {
           const inv = get().invoices.find((i) => i.id === invoiceId);
-          if (inv) addNotices([{ channel: 'whatsapp', audience: 'customer', to: inv.customer.phone, title: `Payment reminder to ${inv.customer.name}`, body: msg.paymentReminderText(inv, get().settings) }]);
+          if (!inv) return undefined;
+          const page = get().quotes.find((q) => q.id === inv.quoteId)?.token;
+          set((s) => ({ invoices: s.invoices.map((i) => (i.id === invoiceId ? { ...i, remindedAt: nowIso() } : i)) }));
+          return addNotices(msg.toCustomer(msg.paymentReminderMessage(inv, get().settings, page), inv.customer, `Payment reminder to ${inv.customer.name}`));
         },
 
         // ---------------------------------------------------------------- catalogue and settings
@@ -618,19 +637,13 @@ export const useDB = create<DB>()(
         },
 
         // ---------------------------------------------------------------- alerts
-        markNoticesRead: () => set((s) => ({ notices: s.notices.map((n) => ({ ...n, read: true })) })),
+        markNoticesRead: () => set((s) => ({ notices: s.notices.map((n) => (n.read ? n : { ...n, read: true })) })),
+        markNoticeRead: (id) => set((s) => ({ notices: s.notices.map((n) => (n.id === id && !n.read ? { ...n, read: true } : n)) })),
         sendDailySummary: () => {
           const s = get();
-          addNotices([{ channel: 'whatsapp', audience: 'owner', to: s.settings.ownerWhatsapp, title: 'Daily summary', body: msg.dailySummaryText(summaryNumbers(s), s.settings) }]);
+          addNotices([msg.dailySummaryNotice(summaryNumbers(s), s.settings)]);
         },
-        sendTestAlert: () => {
-          const s = get().settings;
-          addNotices([
-            { channel: 'whatsapp', audience: 'owner', to: s.ownerWhatsapp, title: 'Test alert', body: `Test alert from your website. If this were live, it would arrive on WhatsApp at +${s.ownerWhatsapp}.` },
-            { channel: 'email', audience: 'owner', to: s.alertEmail, title: 'Test alert from your website', body: `If this were live, it would arrive at ${s.alertEmail}.` },
-          ]);
-        },
-        logNotice: (n) => addNotices([n]),
+        markSentByHand: (id) => set((s) => ({ notices: s.notices.map((n) => (n.id === id ? { ...n, status: 'manual', error: undefined } : n)) })),
         // Uploaded photos are the owner's own work, so a reset keeps the library.
         // Preview only: with a backend this would wipe the real records.
         resetDemo: () => { if (PREVIEW) set({ ...createInitialData(), media: get().media }); },
@@ -656,7 +669,6 @@ export const useDB = create<DB>()(
                 electrical: { ...s.site.services.electrical, image: drop(s.site.services.electrical.image) },
                 security: { ...s.site.services.security, image: drop(s.site.services.security.image) },
               },
-              seo: { ...s.site.seo, image: drop(s.site.seo.image) },
             },
           }));
           void deleteStored(id).catch(() => undefined);
@@ -685,8 +697,9 @@ export const useDB = create<DB>()(
 /** Finds everything a customer's private link can show. */
 export function findByToken(s: DBData, t: string) {
   const lead = s.leads.find((l) => l.token === t);
-  const quote = s.quotes.find((q) => q.token === t) ?? (lead?.quoteId ? s.quotes.find((q) => q.id === lead.quoteId) : undefined);
-  const job = s.jobs.find((j) => (lead && j.leadId === lead.id) || (quote && j.quoteId === quote.id));
+  // A draft stays with the owner until it is sent.
+  const quote = s.quotes.find((q) => q.status !== 'draft' && (q.token === t || q.id === lead?.quoteId));
+  const job = quote ? s.jobs.find((j) => j.quoteId === quote.id) : s.jobs.find((j) => lead && j.leadId === lead.id);
   const invoice = quote ? s.invoices.find((i) => i.quoteId === quote.id) : undefined;
   const amc = job ? s.amc.find((a) => a.jobId === job.id) : undefined;
   const tickets = s.tickets.filter((tk) => lead && tk.customer.phone === lead.phone);

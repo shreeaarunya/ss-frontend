@@ -88,17 +88,17 @@ export default function PromotionsAdmin() {
     <>
       <PageHeader
         title="Promotions"
-        description="Sale banners and offers, like the big shopping sites run. Schedule them and they switch on and off by themselves."
+        hint="Sale banners and offers. Schedule them and they switch on and off by themselves."
         actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => open(blank())}>New promotion</Button>}
       />
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:mb-6 xl:grid-cols-4">
         {PLACEMENTS.map((p) => {
           const n = promotions.filter((x) => x.placements.includes(p.id) && promoStatus(x, now) === 'live').length;
           return (
-            <div key={p.id} className="rounded-[20px] bg-white p-4 ring-1 ring-black/[0.06]">
-              <p className="text-sm font-semibold">{p.label}</p>
-              <p className="mt-0.5 text-[13px] text-mist-500">{p.hint}</p>
-              <p className={cn('mt-3 text-[13px] font-medium', n ? 'text-emerald-700' : 'text-mist-400')}>{n ? `${n} live` : 'Nothing live'}</p>
+            <div key={p.id} className="flex flex-col rounded-2xl border border-ink-900/[0.08] bg-white p-4">
+              <p className="text-[15px] sm:text-sm font-semibold">{p.label}</p>
+              <p className="mt-0.5 text-[13px] text-ink-500">{p.hint}</p>
+              <p className={cn('mt-auto pt-2.5 text-[13px] font-medium', n ? 'text-emerald-700' : 'text-ink-500')}>{n ? `${n} live` : 'Nothing live'}</p>
             </div>
           );
         })}
@@ -106,9 +106,9 @@ export default function PromotionsAdmin() {
 
       {sorted.length === 0 ? (
         <div className="grid place-items-center rounded-[28px] border-2 border-dashed border-black/10 px-6 py-16 text-center">
-          <Megaphone className="h-8 w-8 text-mist-400" />
+          <Megaphone className="h-8 w-8 text-ink-500" />
           <p className="mt-3 font-semibold">No promotions yet</p>
-          <p className="mt-1 max-w-sm text-sm text-mist-500">Create a sale banner for festivals, the monsoon season or a new product.</p>
+          <p className="mt-1 max-w-sm text-[15px] sm:text-sm text-ink-500">Create a sale banner for festivals, the monsoon season or a new product.</p>
           <Button className="mt-5" icon={<Plus className="h-4 w-4" />} onClick={() => open(blank())}>New promotion</Button>
         </div>
       ) : (
@@ -116,7 +116,7 @@ export default function PromotionsAdmin() {
           {sorted.map((p) => {
             const st = promoStatus(p, now);
             return (
-              <div key={p.id} className="grid gap-5 rounded-[28px] bg-white p-4 ring-1 ring-black/[0.06] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-center">
+              <div key={p.id} className="grid gap-4 rounded-2xl border border-ink-900/[0.08] bg-white p-3 sm:gap-5 sm:p-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-center">
                 <div className={cn(st !== 'live' && 'opacity-60 grayscale-[30%]')}>
                   <PromoBanner promo={p} compact />
                 </div>
@@ -125,14 +125,14 @@ export default function PromotionsAdmin() {
                     <Badge tone={STATUS[st].tone} dot>{STATUS[st].label}</Badge>
                     {p.coupon && <Badge tone="flame">{p.coupon}</Badge>}
                   </div>
-                  <p className="mt-3 text-[13px] text-mist-500">{formatDateTime(p.startsAt)} to {formatDateTime(p.endsAt)}</p>
+                  <p className="mt-3 text-[13px] text-ink-500">{formatDateTime(p.startsAt)} to {formatDateTime(p.endsAt)}</p>
                   <p className="mt-2 flex flex-wrap gap-1.5">
-                    {p.placements.map((pl) => <span key={pl} className="rounded-full bg-mist-100 px-2.5 py-1 text-[12px] font-medium text-mist-700">{PLACEMENTS.find((x) => x.id === pl)?.label}</span>)}
+                    {p.placements.map((pl) => <span key={pl} className="rounded-full bg-mist-100 px-2.5 py-1 text-[12px] font-medium text-ink-700">{PLACEMENTS.find((x) => x.id === pl)?.label}</span>)}
                   </p>
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     <Button size="sm" variant="outline" icon={<Pencil className="h-3.5 w-3.5" />} onClick={() => open(p)}>Edit</Button>
                     <Button size="sm" variant="ghost" icon={<Copy className="h-3.5 w-3.5" />} onClick={() => { upsert({ ...structuredClone(p), id: uid('pr_'), title: `${p.title} (copy)`, active: false, createdAt: iso() }); toast({ title: 'Copy created', description: 'It is switched off until you edit it.' }); }}>Duplicate</Button>
-                    <Switch checked={p.active} onChange={(v) => upsert({ ...p, active: v })} label={<span className="text-sm">On</span>} className="ml-auto items-center" />
+                    <Switch checked={p.active} onChange={(v) => upsert({ ...p, active: v })} label="On" name={`Show ${p.title}`} className="ml-auto items-center" />
                   </div>
                 </div>
               </div>
@@ -149,7 +149,7 @@ export default function PromotionsAdmin() {
         {edit && (
           <div className="grid gap-6">
             <div>
-              <p className="mb-2 text-[13px] font-medium text-mist-500">Preview</p>
+              <p className="mb-2 text-[13px] font-medium text-ink-500">Preview</p>
               <PromoBanner promo={{ ...edit, title: edit.title || 'Your headline', subtitle: edit.subtitle || 'A line about the offer.' }} />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -161,7 +161,7 @@ export default function PromotionsAdmin() {
               </Field>
             </div>
             <div>
-              <p className="mb-2 text-sm font-medium text-ink-900">Banner photo</p>
+              <p className="mb-2 text-[15px] sm:text-sm font-medium text-ink-900">Banner photo</p>
               <ImageField value={edit.image} onChange={(image) => setEdit({ ...edit, image })} aspect="aspect-[21/9]" empty="Add a banner photo" hint="Optional. A photo sits behind the text with a dark fade so it stays readable." />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -180,14 +180,14 @@ export default function PromotionsAdmin() {
             </div>
             <Switch checked={edit.countdown} onChange={(v) => setEdit({ ...edit, countdown: v })} label="Show a countdown" description="A ticking timer to the end of the offer creates urgency." />
             <div>
-              <p className="mb-2 text-sm font-medium text-ink-900">Where it appears</p>
+              <p className="mb-2 text-[15px] sm:text-sm font-medium text-ink-900">Where it appears</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {PLACEMENTS.map((pl) => {
                   const on = edit.placements.includes(pl.id);
                   return (
-                    <button key={pl.id} type="button" aria-pressed={on} onClick={() => setEdit({ ...edit, placements: on ? edit.placements.filter((x) => x !== pl.id) : [...edit.placements, pl.id] })} className={cn('rounded-2xl border p-3 text-left transition', on ? 'border-ink-950 bg-ink-950 text-white' : 'border-black/[0.1] hover:border-black/25')}>
-                      <p className="text-sm font-semibold">{pl.label}</p>
-                      <p className={cn('mt-0.5 text-[12px]', on ? 'text-white/70' : 'text-mist-500')}>{pl.hint}</p>
+                    <button key={pl.id} type="button" aria-pressed={on} onClick={() => setEdit({ ...edit, placements: on ? edit.placements.filter((x) => x !== pl.id) : [...edit.placements, pl.id] })} className={cn('rounded-2xl border p-3 text-left transition', on ? 'border-ink-900 bg-ink-900 text-white' : 'border-ink-900/[0.12] hover:border-ink-900/30')}>
+                      <p className="text-[15px] sm:text-sm font-semibold">{pl.label}</p>
+                      <p className={cn('mt-0.5 text-[12px]', on ? 'text-ink-200' : 'text-ink-500')}>{pl.hint}</p>
                     </button>
                   );
                 })}

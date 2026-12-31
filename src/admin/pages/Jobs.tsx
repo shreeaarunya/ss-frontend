@@ -28,7 +28,7 @@ export default function Jobs() {
 
   return (
     <>
-      <PageHeader title="Jobs" description="Installations scheduled from accepted quotations." actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setPick(true)}>Schedule a job</Button>} />
+      <PageHeader title="Jobs" hint="Installations scheduled from accepted quotations." actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setPick(true)}>Schedule a job</Button>} />
       <Tabs value={tab} onChange={setTab} items={[{ value: 'open', label: 'Upcoming', count: jobs.filter((j) => j.status === 'scheduled' || j.status === 'in-progress').length }, { value: 'completed', label: 'Completed', count: jobs.filter((j) => j.status === 'completed').length }, { value: 'all', label: 'All', count: jobs.length }]} />
       <DataTable
         className="mt-4"
@@ -37,11 +37,11 @@ export default function Jobs() {
         onRowClick={(j) => nav(`/admin/jobs/${j.id}`)}
         empty="No jobs here."
         columns={[
-          { key: 'n', header: 'Job', cell: (j) => <div><p className="font-semibold">{j.number}</p><p className="max-w-[240px] truncate text-xs text-mist-500">{j.title}</p></div> },
-          { key: 'c', header: 'Customer', cell: (j) => <div><p className="font-medium">{j.customer.name}</p><p className="text-xs text-mist-500">{j.customer.area}</p></div> },
-          { key: 'd', header: 'When', cell: (j) => <span className="whitespace-nowrap">{formatDay(j.date)} · {j.slot}</span> },
-          { key: 't', header: 'Technician', cell: (j) => j.technician },
-          { key: 'p', header: 'Checklist', cell: (j) => <span className="tabular-nums text-mist-600">{j.checklist.filter((c) => c.done).length}/{j.checklist.length}</span> },
+          { key: 'n', header: 'Job', phone: 'body', cell: (j) => <div><p className="font-semibold max-sm:hidden">{j.number}</p><p className="truncate text-[13px] text-ink-500 max-sm:text-[15px] max-sm:text-ink-800 sm:max-w-[240px]">{j.title}</p></div> },
+          { key: 'c', header: 'Customer', phone: 'title', cell: (j) => <div><p className="font-medium max-sm:font-semibold">{j.customer.name}</p><p className="text-[13px] text-ink-500"><span className="sm:hidden">{j.number} · </span>{j.customer.area}</p></div> },
+          { key: 'd', header: 'When', phone: 'note', cell: (j) => <span className="whitespace-nowrap max-sm:font-medium max-sm:text-ink-900">{formatDay(j.date)} · {j.slot}</span> },
+          { key: 't', header: 'Technician', phone: 'note', cell: (j) => j.technician },
+          { key: 'p', header: 'Checklist', phone: 'hide', cell: (j) => <span className="tabular-nums text-ink-600">{j.checklist.filter((c) => c.done).length}/{j.checklist.length}</span> },
           { key: 'v', header: 'Value', align: 'right', cell: (j) => <span className="font-semibold tabular-nums">{formatINR(j.value)}</span> },
           { key: 's', header: 'Status', cell: (j) => <StatusBadge map={JOB_STATUS} value={j.status} /> },
         ]}
@@ -51,8 +51,8 @@ export default function Jobs() {
           <ul className="space-y-2">
             {ready.map((q) => (
               <li key={q.id}>
-                <button type="button" onClick={() => { setPick(false); setQuote(q); }} className="flex w-full items-center justify-between rounded-xl border border-mist-200 px-4 py-3 text-left hover:bg-mist-50">
-                  <span><span className="block font-semibold">{q.customer.name}</span><span className="text-xs text-mist-500">{q.number} · {q.title}</span></span>
+                <button type="button" onClick={() => { setPick(false); setQuote(q); }} className="flex w-full items-center justify-between rounded-xl border border-ink-900/[0.1] px-4 py-3 text-left hover:bg-mist-50">
+                  <span><span className="block font-semibold">{q.customer.name}</span><span className="text-[13px] text-ink-500">{q.number} · {q.title}</span></span>
                   <span className="font-semibold tabular-nums">{formatINR(totalsOf(q).total)}</span>
                 </button>
               </li>

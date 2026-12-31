@@ -5,6 +5,8 @@
 /* Accent colour. ThemeVars (src/components/layout/ThemeVars.tsx) overwrites these from
    Admin → Website → Look and search; the values below are the logo's warm amber. */
 :root {
+  /* The page margin on phones: rows that swipe sideways run up to the edge of the screen. */
+  --gutter: 1.25rem;
   --accent-50: 255 247 237;
   --accent-100: 255 236 214;
   --accent-200: 254 215 170;
@@ -23,6 +25,7 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
     scroll-behavior: smooth;
     background: #faf8f5;
   }
@@ -60,7 +63,7 @@
     @apply mx-auto w-full max-w-[1360px] px-5 sm:px-8;
   }
   .section {
-    @apply py-20 sm:py-28;
+    @apply py-14 sm:py-24 lg:py-28;
   }
 
   /* Type scale. Headlines in tight Inter; one accent phrase per headline in an italic serif. */
@@ -69,11 +72,11 @@
     @apply font-semibold leading-[1.02] tracking-[-0.04em];
   }
   .title-1 {
-    font-size: clamp(2.35rem, 4.6vw, 4rem);
+    font-size: clamp(2.2rem, 4.6vw, 4rem);
     @apply font-semibold leading-[1.05] tracking-[-0.035em];
   }
   .title-2 {
-    font-size: clamp(1.95rem, 3.4vw, 3rem);
+    font-size: clamp(1.9rem, 3.4vw, 3rem);
     @apply font-semibold leading-[1.1] tracking-[-0.03em];
   }
   .title-3 {
@@ -128,7 +131,36 @@
   }
 
   .card {
-    @apply rounded-[28px] bg-white shadow-soft ring-1 ring-ink-900/[0.06];
+    @apply rounded-[24px] bg-white shadow-soft ring-1 ring-ink-900/[0.06] sm:rounded-[28px];
+  }
+  /* Cards that sit in a row to swipe through on phones and become a grid on wider screens. The page
+     margin is part of the row, so cards slide under the edge of the screen instead of stopping short.
+     swipe-row is for phones only, swipe-row-lg for phones and tablets. */
+  @media (max-width: 767px) {
+    .swipe-row {
+      @apply -mx-5 -mb-6 flex snap-x snap-mandatory scroll-px-5 gap-3.5 overflow-x-auto px-5 pb-6 pt-1 sm:-mx-8 sm:scroll-px-8 sm:px-8;
+      scrollbar-width: none;
+      overscroll-behavior-x: contain;
+    }
+    .swipe-row::-webkit-scrollbar {
+      display: none;
+    }
+    .swipe-row > * {
+      @apply w-[84%] max-w-[340px] shrink-0 snap-start;
+    }
+  }
+  @media (max-width: 1023px) {
+    .swipe-row-lg {
+      @apply -mx-5 -mb-6 flex snap-x snap-mandatory scroll-px-5 gap-3.5 overflow-x-auto px-5 pb-6 pt-1 sm:-mx-8 sm:scroll-px-8 sm:gap-5 sm:px-8;
+      scrollbar-width: none;
+      overscroll-behavior-x: contain;
+    }
+    .swipe-row-lg::-webkit-scrollbar {
+      display: none;
+    }
+    .swipe-row-lg > * {
+      @apply w-[84%] max-w-[340px] shrink-0 snap-start;
+    }
   }
 
   /* Range slider: a slim track with the chosen part in amber and a thumb big enough for a finger. */
@@ -195,19 +227,47 @@
   .glass-dark {
     @apply bg-ink-950/85 backdrop-blur-xl backdrop-saturate-150;
   }
+  .mask-fade-b {
+    -webkit-mask-image: linear-gradient(180deg, #000 45%, transparent);
+    mask-image: linear-gradient(180deg, #000 45%, transparent);
+  }
   .mask-fade-x {
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
     mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
   }
 
-  .prose-plain p {
-    @apply mb-4 leading-relaxed text-ink-600;
+  /* The next page is on its way: fills quickly, then slows down until the page is there. */
+  .page-progress {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 90;
+    height: 3px;
+    background: rgb(var(--accent-500));
+    transform-origin: left;
+    animation: page-progress 6s cubic-bezier(0.1, 0.75, 0.1, 1) 0.12s both;
   }
-  .prose-plain h3 {
-    @apply mb-2 mt-8 text-lg font-semibold text-ink-950;
+  @keyframes page-progress {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(0.92); }
+  }
+
+  /* Admin panel: a slimmer margin on phones, and grid cells that may shrink, so a long word or a
+     wide table can never push the page sideways. */
+  .admin-shell {
+    --gutter: 1rem;
+  }
+  .admin-shell .grid > * {
+    min-width: 0;
+  }
+
+  .prose-plain h2 {
+    @apply mb-2 text-[19px] font-semibold tracking-[-0.02em] text-ink-950;
+  }
+  .prose-plain p {
+    @apply text-[16px] leading-[1.65] text-ink-600;
   }
   .prose-plain ul {
-    @apply mb-4 list-disc space-y-1.5 pl-5 text-ink-600;
+    @apply list-disc space-y-2 pl-5 text-[16px] leading-[1.6] text-ink-600 marker:text-flame-500;
   }
   .scrollbar-none {
     scrollbar-width: none;

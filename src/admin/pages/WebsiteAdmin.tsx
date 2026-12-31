@@ -15,7 +15,7 @@ import { Drawer } from '@/components/ui/Overlay';
 import { Field, Input, Select, Switch, Textarea } from '@/components/ui/Field';
 import { Media } from '@/components/ui/Media';
 import { WorkPlaceholder } from '@/components/brand/Art';
-import { PageHeader, Section } from '../ui';
+import { PageHeader, SaveBar, Section } from '../ui';
 import { GalleryField, ImageField } from '../media';
 
 type Tab = 'home' | 'about' | 'services' | 'work' | 'reviews' | 'faqs' | 'look';
@@ -48,21 +48,6 @@ function useDraft<K extends keyof SiteContent>(key: K) {
   return { draft, setDraft, dirty, save, discard };
 }
 
-function SaveBar({ dirty, onSave, onDiscard }: { dirty: boolean; onSave: () => void; onDiscard: () => void }) {
-  if (!dirty) return null;
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.06] bg-white/90 backdrop-blur-xl lg:left-64">
-      <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <p className="text-sm font-medium text-ink-900">Unsaved changes</p>
-        <div className="flex gap-2">
-          <Button variant="ghost" onClick={onDiscard}>Discard</Button>
-          <Button icon={<Check className="h-4 w-4" />} onClick={onSave}>Save and publish</Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function Rows<T>({ items, onChange, render, blank, addLabel }: { items: T[]; onChange: (v: T[]) => void; render: (item: T, set: (v: T) => void) => ReactNode; blank: T; addLabel: string }) {
   const move = (i: number, d: number) => {
     const next = [...items];
@@ -74,12 +59,12 @@ function Rows<T>({ items, onChange, render, blank, addLabel }: { items: T[]; onC
   return (
     <div className="space-y-3">
       {items.map((it, i) => (
-        <div key={i} className="flex gap-3 rounded-2xl border border-black/[0.08] p-3">
+        <div key={i} className="flex gap-2 rounded-2xl border border-ink-900/[0.08] p-3 sm:gap-3">
           <div className="min-w-0 flex-1">{render(it, (v) => onChange(items.map((x, k) => (k === i ? v : x))))}</div>
           <div className="flex flex-col gap-1">
-            <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="grid h-8 w-8 place-items-center rounded-full text-mist-500 hover:bg-ink-900/[0.06] disabled:opacity-30" aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
-            <button type="button" onClick={() => move(i, 1)} disabled={i === items.length - 1} className="grid h-8 w-8 place-items-center rounded-full text-mist-500 hover:bg-ink-900/[0.06] disabled:opacity-30" aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
-            <button type="button" onClick={() => onChange(items.filter((_, k) => k !== i))} className="grid h-8 w-8 place-items-center rounded-full text-mist-500 hover:bg-red-50 hover:text-red-600" aria-label="Remove"><X className="h-4 w-4" /></button>
+            <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="grid h-10 w-10 place-items-center rounded-full text-ink-500 hover:bg-ink-900/[0.06] disabled:opacity-30 sm:h-8 sm:w-8" aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
+            <button type="button" onClick={() => move(i, 1)} disabled={i === items.length - 1} className="grid h-10 w-10 place-items-center rounded-full text-ink-500 hover:bg-ink-900/[0.06] disabled:opacity-30 sm:h-8 sm:w-8" aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
+            <button type="button" onClick={() => onChange(items.filter((_, k) => k !== i))} className="grid h-10 w-10 place-items-center rounded-full text-ink-500 hover:bg-red-50 hover:text-red-600 sm:h-8 sm:w-8" aria-label="Remove"><X className="h-4 w-4" /></button>
           </div>
         </div>
       ))}
@@ -108,13 +93,13 @@ function HomeTab() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Small line above the headline" htmlFor="h-eb" className="sm:col-span-2"><Input id="h-eb" value={d.eyebrow} onChange={(e) => set({ eyebrow: e.target.value })} /></Field>
             <Field label="Headline, first line" htmlFor="h-t1"><Input id="h-t1" value={d.title} onChange={(e) => set({ title: e.target.value })} /></Field>
-            <Field label="Headline, second line (glowing)" htmlFor="h-t2"><Input id="h-t2" value={d.titleAccent} onChange={(e) => set({ titleAccent: e.target.value })} /></Field>
+            <Field label="Headline, second line (in colour)" htmlFor="h-t2"><Input id="h-t2" value={d.titleAccent} onChange={(e) => set({ titleAccent: e.target.value })} /></Field>
             <Field label="Text under the headline" htmlFor="h-tx" className="sm:col-span-2"><Textarea id="h-tx" rows={3} value={d.text} onChange={(e) => set({ text: e.target.value })} /></Field>
             <Field label="Main button" htmlFor="h-b1"><Input id="h-b1" value={d.primaryCta} onChange={(e) => set({ primaryCta: e.target.value })} /></Field>
             <Field label="WhatsApp button" htmlFor="h-b2"><Input id="h-b2" value={d.secondaryCta} onChange={(e) => set({ secondaryCta: e.target.value })} /></Field>
           </div>
           <div className="mt-6">
-            <p className="mb-2 text-sm font-medium text-ink-900">Main photo</p>
+            <p className="mb-2 text-[15px] sm:text-sm font-medium text-ink-900">Main photo</p>
             <ImageField value={d.image} onChange={(image) => set({ image })} empty="Add the main photo" hint="The large photo beside the headline. A tall photo of a home or job you have done looks best." />
           </div>
         </Section>
@@ -122,7 +107,7 @@ function HomeTab() {
         <Section title="Statement and numbers" description="A bold line about you, followed by your key figures.">
           <Field label="Statement" htmlFor="h-st"><Textarea id="h-st" rows={2} value={d.statement} onChange={(e) => set({ statement: e.target.value })} /></Field>
           <Field label="Supporting text" htmlFor="h-ss" className="mt-4"><Textarea id="h-ss" rows={2} value={d.statementSub} onChange={(e) => set({ statementSub: e.target.value })} /></Field>
-          <p className="mb-2 mt-6 text-sm font-medium text-ink-900">Numbers</p>
+          <p className="mb-2 mt-6 text-[15px] sm:text-sm font-medium text-ink-900">Numbers</p>
           <Rows
             items={d.stats}
             onChange={(stats) => set({ stats })}
@@ -144,26 +129,26 @@ function HomeTab() {
             {d.sections.map((s, i) => {
               const meta = HOME_SECTIONS.find((h) => h.id === s.id);
               return (
-                <li key={s.id} className={cn('flex items-center gap-3 rounded-2xl border border-black/[0.08] px-3 py-2.5', !s.visible && 'bg-mist-50')}>
+                <li key={s.id} className={cn('flex items-center gap-2 rounded-2xl border border-ink-900/[0.08] py-1.5 pl-1.5 pr-2', !s.visible && 'bg-mist-50')}>
                   <div className="flex flex-col">
-                    <button type="button" onClick={() => moveSection(i, -1)} disabled={i === 0} className="text-mist-400 hover:text-ink-900 disabled:opacity-30" aria-label="Move up"><ArrowUp className="h-3.5 w-3.5" /></button>
-                    <button type="button" onClick={() => moveSection(i, 1)} disabled={i === d.sections.length - 1} className="text-mist-400 hover:text-ink-900 disabled:opacity-30" aria-label="Move down"><ArrowDown className="h-3.5 w-3.5" /></button>
+                    <button type="button" onClick={() => moveSection(i, -1)} disabled={i === 0} className="grid h-8 w-10 place-items-center rounded-lg text-ink-500 hover:bg-ink-900/[0.06] hover:text-ink-900 disabled:opacity-30 lg:h-6 lg:w-8" aria-label={`Move ${meta?.label ?? s.id} up`}><ArrowUp className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => moveSection(i, 1)} disabled={i === d.sections.length - 1} className="grid h-8 w-10 place-items-center rounded-lg text-ink-500 hover:bg-ink-900/[0.06] hover:text-ink-900 disabled:opacity-30 lg:h-6 lg:w-8" aria-label={`Move ${meta?.label ?? s.id} down`}><ArrowDown className="h-4 w-4" /></button>
                   </div>
                   <div className={cn('min-w-0 flex-1', !s.visible && 'opacity-50')}>
-                    <p className="text-sm font-semibold">{meta?.label ?? s.id}</p>
-                    <p className="truncate text-xs text-mist-500">{meta?.hint}</p>
+                    <p className="text-[15px] sm:text-sm font-semibold">{meta?.label ?? s.id}</p>
+                    <p className="truncate text-[13px] text-ink-500">{meta?.hint}</p>
                   </div>
-                  <button type="button" onClick={() => set({ sections: d.sections.map((x) => (x.id === s.id ? { ...x, visible: !x.visible } : x)) })} className="grid h-9 w-9 place-items-center rounded-full text-mist-500 hover:bg-ink-900/[0.06] hover:text-ink-900" aria-label={s.visible ? 'Hide section' : 'Show section'}>
+                  <button type="button" onClick={() => set({ sections: d.sections.map((x) => (x.id === s.id ? { ...x, visible: !x.visible } : x)) })} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-500 hover:bg-ink-900/[0.06] hover:text-ink-900 lg:h-9 lg:w-9" aria-label={`${s.visible ? 'Hide' : 'Show'} ${meta?.label ?? s.id}`}>
                     {s.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
                   </button>
                 </li>
               );
             })}
           </ul>
-          <button type="button" className="link mt-4 text-sm" onClick={() => set({ sections: structuredClone(DEFAULT_SITE.home.sections) })}>Restore the default order</button>
+          <button type="button" className="link mt-2 inline-flex h-11 items-center text-[15px] sm:text-sm" onClick={() => set({ sections: structuredClone(DEFAULT_SITE.home.sections) })}>Restore the default order</button>
         </Section>
       </div>
-      <SaveBar dirty={dirty} onSave={save} onDiscard={discard} />
+      <SaveBar show={dirty} label="Publish" onSave={save} onDiscard={discard} />
     </div>
   );
 }
@@ -213,7 +198,7 @@ function AboutTab() {
           />
         </Section>
       </div>
-      <SaveBar dirty={dirty} onSave={save} onDiscard={discard} />
+      <SaveBar show={dirty} label="Publish" onSave={save} onDiscard={discard} />
     </div>
   );
 }
@@ -225,7 +210,7 @@ function ServicesTab() {
   return (
     <div className="grid gap-6 pb-24 lg:grid-cols-3">
       {(['cctv', 'electrical', 'security'] as ServiceId[]).map((id) => (
-        <Section key={id} title={SERVICE_NAMES[id]} actions={<a href={`/services/${id}`} target="_blank" rel="noopener noreferrer" className="link text-sm">View</a>}>
+        <Section key={id} title={SERVICE_NAMES[id]} actions={<a href={`/services/${id}`} target="_blank" rel="noopener noreferrer" className="link -my-2 inline-flex h-11 items-center text-[15px] sm:text-sm">View</a>}>
           <div className="space-y-4">
             <ImageField value={d[id].image} onChange={(image) => setDraft({ ...d, [id]: { ...d[id], image } })} aspect="aspect-[4/3]" empty="Add a photo" hint="Shown on the home page tile and at the top of the service page." />
             <Field label="Headline" htmlFor={`s-h-${id}`}><Input id={`s-h-${id}`} value={d[id].headline} onChange={(e) => setDraft({ ...d, [id]: { ...d[id], headline: e.target.value } })} /></Field>
@@ -233,7 +218,7 @@ function ServicesTab() {
           </div>
         </Section>
       ))}
-      <SaveBar dirty={dirty} onSave={save} onDiscard={discard} />
+      <SaveBar show={dirty} label="Publish" onSave={save} onDiscard={discard} />
     </div>
   );
 }
@@ -247,13 +232,13 @@ function WorkTab() {
   const photos = state.projects.reduce((n, p) => n + p.images.length, 0);
   return (
     <>
-      <div className="mb-5 flex flex-col justify-between gap-3 rounded-[24px] bg-mist-50 p-5 sm:flex-row sm:items-center">
-        <p className="text-sm text-ink-700"><span className="font-semibold">{state.projects.length} jobs</span>, {photos} photos. Add a job with photos and it appears on the home page and the Our work page straight away.</p>
+      <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <p className="text-[15px] sm:text-sm text-ink-700"><span className="font-semibold">{state.projects.length} jobs</span>, {photos} photos. Add a job with photos and it appears on the home page and the Our work page straight away.</p>
         <Button icon={<Plus className="h-4 w-4" />} onClick={() => setProject(blank())}>Add a job</Button>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {state.projects.map((p) => (
-          <button key={p.id} type="button" onClick={() => setProject(structuredClone(p))} className="group overflow-hidden rounded-[24px] bg-white text-left ring-1 ring-black/[0.06] transition hover:shadow-soft">
+          <button key={p.id} type="button" onClick={() => setProject(structuredClone(p))} className="group overflow-hidden rounded-[24px] bg-white text-left ring-1 ring-ink-900/[0.08] transition hover:shadow-soft">
             <div className="relative aspect-[16/10]">
               <Media src={p.images[0]} alt={p.title} className="absolute inset-0 h-full w-full" fallback={<WorkPlaceholder type={p.type} service={p.service} className="absolute inset-0" label={p.images.length ? 'Photo missing' : 'No photos yet'} />} />
             </div>
@@ -265,7 +250,7 @@ function WorkTab() {
                 <Badge>{p.images.length} photo{p.images.length === 1 ? '' : 's'}</Badge>
               </div>
               <p className="mt-2 font-semibold">{p.title}</p>
-              <p className="text-sm text-mist-500">{p.area} · {SERVICE_NAMES[p.service]}</p>
+              <p className="text-[15px] sm:text-sm text-ink-500">{p.area} · {SERVICE_NAMES[p.service]}</p>
             </div>
           </button>
         ))}
@@ -279,7 +264,7 @@ function WorkTab() {
         {project && (
           <div className="grid gap-5">
             <div>
-              <p className="mb-2 text-sm font-medium text-ink-900">Photos</p>
+              <p className="mb-2 text-[15px] sm:text-sm font-medium text-ink-900">Photos</p>
               <GalleryField value={project.images} onChange={(images) => setProject({ ...project, images })} />
             </div>
             <Field label="Title" htmlFor="pj-t"><Input id="pj-t" placeholder="e.g. 8-camera system for a villa" value={project.title} onChange={(e) => setProject({ ...project, title: e.target.value })} /></Field>
@@ -311,10 +296,10 @@ function ReviewsTab() {
       <div className="mb-5 flex justify-end"><Button icon={<Plus className="h-4 w-4" />} onClick={() => setReview({ id: '', name: '', area: state.areas[0]?.name ?? '', service: 'cctv', rating: 5, text: '', sample: false, published: true })}>Add review</Button></div>
       <div className="grid gap-4 md:grid-cols-2">
         {state.testimonials.map((t) => (
-          <button type="button" key={t.id} onClick={() => setReview({ ...t })} className="rounded-[24px] bg-white p-6 text-left ring-1 ring-black/[0.06] hover:shadow-soft">
+          <button type="button" key={t.id} onClick={() => setReview({ ...t })} className="rounded-[24px] bg-white p-6 text-left ring-1 ring-ink-900/[0.08] hover:shadow-soft">
             <div className="flex items-center justify-between"><span className="flex gap-0.5">{Array.from({ length: 5 }, (_, i) => <Star key={i} className={i < t.rating ? 'h-4 w-4 fill-flame-500 text-flame-500' : 'h-4 w-4 text-mist-200'} />)}</span><span className="flex gap-1.5">{t.sample && <Badge tone="amber">Sample</Badge>}{!t.published && <Badge>Hidden</Badge>}</span></div>
-            <p className="mt-3 line-clamp-3 text-sm text-ink-800">{t.text}</p>
-            <p className="mt-3 text-sm font-semibold">{t.name} <span className="font-normal text-mist-500">· {t.area}</span></p>
+            <p className="mt-3 line-clamp-3 text-[15px] sm:text-sm text-ink-800">{t.text}</p>
+            <p className="mt-3 text-[15px] sm:text-sm font-semibold">{t.name} <span className="font-normal text-ink-500">· {t.area}</span></p>
           </button>
         ))}
       </div>
@@ -330,7 +315,7 @@ function ReviewsTab() {
               <Field label="Area" htmlFor="rv-a"><Select id="rv-a" value={review.area} onChange={(e) => setReview({ ...review, area: e.target.value })} options={state.areas.map((a) => ({ value: a.name, label: a.name }))} /></Field>
               <Field label="Service" htmlFor="rv-s"><Select id="rv-s" value={review.service} onChange={(e) => setReview({ ...review, service: e.target.value as ServiceId })} options={SERVICE_OPTS} /></Field>
             </div>
-            <Field label="Rating"><div className="flex gap-1">{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" onClick={() => setReview({ ...review, rating: n })} aria-label={`${n} stars`}><Star className={n <= review.rating ? 'h-7 w-7 fill-flame-500 text-flame-500' : 'h-7 w-7 text-mist-300'} /></button>)}</div></Field>
+            <Field label="Rating"><div className="flex gap-1">{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" onClick={() => setReview({ ...review, rating: n })} className="grid h-11 w-11 place-items-center" aria-label={`${n} stars`}><Star className={n <= review.rating ? 'h-7 w-7 fill-flame-500 text-flame-500' : 'h-7 w-7 text-ink-300'} /></button>)}</div></Field>
             <Field label="Review" htmlFor="rv-t"><Textarea id="rv-t" rows={5} value={review.text} onChange={(e) => setReview({ ...review, text: e.target.value })} /></Field>
             <Switch checked={review.published} onChange={(v) => setReview({ ...review, published: v })} label="Show on the website" />
             <Switch checked={review.sample} onChange={(v) => setReview({ ...review, sample: v })} label="Mark as sample" />
@@ -347,11 +332,11 @@ function FaqsTab() {
   return (
     <>
       <div className="mb-5 flex justify-end"><Button icon={<Plus className="h-4 w-4" />} onClick={() => setFaq({ id: '', category: 'General', q: '', a: '' })}>Add question</Button></div>
-      <div className="divide-y divide-black/[0.06] rounded-[24px] bg-white ring-1 ring-black/[0.06]">
+      <div className="divide-y divide-ink-900/[0.07] rounded-[24px] bg-white ring-1 ring-ink-900/[0.08]">
         {state.faqs.map((f) => (
-          <button type="button" key={f.id} onClick={() => setFaq({ ...f })} className="flex w-full items-start gap-4 px-5 py-4 text-left hover:bg-mist-50">
+          <button type="button" key={f.id} onClick={() => setFaq({ ...f })} className="flex w-full flex-col items-start gap-2 px-4 py-4 text-left hover:bg-mist-50 sm:flex-row sm:gap-4 sm:px-5">
             <Badge tone="ink">{f.category}</Badge>
-            <span className="min-w-0"><span className="block font-semibold">{f.q}</span><span className="block truncate text-sm text-mist-500">{f.a}</span></span>
+            <span className="min-w-0"><span className="block font-semibold leading-snug">{f.q}</span><span className="mt-0.5 line-clamp-2 text-[15px] sm:text-sm text-ink-500 sm:line-clamp-1">{f.a}</span></span>
           </button>
         ))}
       </div>
@@ -382,30 +367,26 @@ function LookTab() {
   const accents = useMemo(() => Object.entries(ACCENTS) as [AccentId, (typeof ACCENTS)[AccentId]][], []);
   return (
     <div className="grid gap-6 pb-24 xl:grid-cols-2">
-      <Section title="Accent colour" description="Used for buttons, highlights and the glowing headline across the website and admin.">
+      <Section title="Accent colour" description="Used for buttons, highlights and the coloured part of headlines.">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {accents.map(([id, a]) => (
-            <button key={id} type="button" onClick={() => theme.setDraft({ accent: id })} aria-pressed={theme.draft.accent === id} className={cn('rounded-2xl p-3 text-left ring-2 transition', theme.draft.accent === id ? 'ring-ink-950' : 'ring-black/[0.06] hover:ring-black/20')}>
+            <button key={id} type="button" onClick={() => theme.setDraft({ accent: id })} aria-pressed={theme.draft.accent === id} className={cn('rounded-2xl p-3 text-left ring-2 transition', theme.draft.accent === id ? 'ring-ink-950' : 'ring-ink-900/[0.08] hover:ring-black/20')}>
               <span className="block h-14 rounded-xl" style={{ background: `linear-gradient(90deg, ${a.gradient[0]}, ${a.gradient[1]}, ${a.gradient[2]})` }} />
-              <span className="mt-2 flex items-center justify-between text-sm font-medium">{a.name}{theme.draft.accent === id && <Check className="h-4 w-4" />}</span>
+              <span className="mt-2 flex items-center justify-between text-[15px] sm:text-sm font-medium">{a.name}{theme.draft.accent === id && <Check className="h-4 w-4" />}</span>
             </button>
           ))}
         </div>
-        <p className="mt-4 text-[13px] text-mist-500">Logo amber matches your logo. Save to see the new colour everywhere.</p>
+        <p className="mt-4 text-[13px] text-ink-500">Logo amber matches your logo. Save to see the new colour everywhere.</p>
       </Section>
       <div className="space-y-6">
-        <Section title="Google and sharing" description="How the website appears in Google results and when a link is shared on WhatsApp.">
+        <Section title="Google search" description="How the home page appears in Google results. The other pages have titles of their own.">
           <div className="grid gap-4">
             <Field label="Title" htmlFor="seo-t" hint={`${seo.draft.title.length} characters. Around 60 is ideal.`}><Input id="seo-t" value={seo.draft.title} onChange={(e) => seo.setDraft({ ...seo.draft, title: e.target.value })} /></Field>
             <Field label="Description" htmlFor="seo-d" hint={`${seo.draft.description.length} characters. Around 155 is ideal.`}><Textarea id="seo-d" rows={3} value={seo.draft.description} onChange={(e) => seo.setDraft({ ...seo.draft, description: e.target.value })} /></Field>
-            <div>
-              <p className="mb-2 text-sm font-medium text-ink-900">Share image</p>
-              <ImageField value={seo.draft.image} onChange={(image) => seo.setDraft({ ...seo.draft, image })} aspect="aspect-[1200/630]" empty="Add a share image" hint="Shown when someone shares your website link. Used once the site is live." />
-            </div>
             <div className="rounded-2xl bg-mist-50 p-4">
-              <p className="text-[13px] text-mist-500">Preview in Google</p>
+              <p className="text-[13px] text-ink-500">Preview in Google</p>
               <p className="mt-1 truncate text-[17px] text-[#1a0dab]">{seo.draft.title}</p>
-              <p className="line-clamp-2 text-[13px] text-mist-700">{seo.draft.description}</p>
+              <p className="line-clamp-2 text-[13px] text-ink-700">{seo.draft.description}</p>
             </div>
           </div>
         </Section>
@@ -414,7 +395,8 @@ function LookTab() {
         </Section>
       </div>
       <SaveBar
-        dirty={dirty}
+        show={dirty}
+        label="Publish"
         onSave={() => {
           if (theme.dirty) theme.save();
           if (seo.dirty) seo.save();
@@ -447,7 +429,7 @@ export default function WebsiteAdmin() {
   const current = TABS.find((t) => t.value === tab)!;
   return (
     <>
-      <PageHeader title="Pages and content" description="Everything visitors see: text, photos, sections, colour. Changes go live when you save." actions={<ViewLink to={current.view} />} />
+      <PageHeader title="Pages and content" hint="Everything visitors see: text, photos, sections, colour. Changes go live when you publish." actions={<ViewLink to={current.view} />} />
       <Tabs value={tab} onChange={(v) => setParams({ tab: v }, { replace: true })} items={TABS.map((t) => ({ value: t.value, label: t.label }))} />
       <div className="mt-6">
         {tab === 'home' && <HomeTab />}

@@ -1,6 +1,6 @@
 // Totals for quotations and invoices. Goa jobs are intra-state, so GST is shown as CGST + SGST.
-import type { EstimateLine, EstimateResult, Invoice, LineCategory, QuoteLine, Tier } from '@/types';
-import { formatINR, formatRange, round2, sum, uid } from './utils';
+import type { EstimateLine, EstimateResult, Invoice, LineCategory, Quote, QuoteLine, Tier } from '@/types';
+import { dayKey, formatINR, formatRange, round2, sum, uid } from './utils';
 
 export interface Totals {
   subtotal: number;
@@ -93,6 +93,25 @@ export function invoiceDue(inv: Invoice): number {
 export function invoiceStatus(inv: Invoice, now = new Date()): 'paid' | 'partly paid' | 'unpaid' | 'overdue' {
   const due = invoiceDue(inv);
   if (due <= 0.5) return 'paid';
-  if (new Date(inv.dueDate) < now) return 'overdue';
+  // "Due by 7 Jan" includes the 7th.
+  if (inv.dueDate.slice(0, 10) < dayKey(now)) return 'overdue';
   return invoicePaid(inv) > 0 ? 'partly paid' : 'unpaid';
+}
+
+/** The advance that confirms the job. */
+export const advanceFor = (q: Quote, advancePercent: number) => Math.round((totalsOf(q).total * advancePercent) / 100);
+
+/**
+ * What the customer pays next on an accepted quotation: the advance, then what the invoice still asks for.
+ * Nothing when all is paid, or when the work is finished and the invoice is not made yet.
+ */
+export function nextPayment(q: Quote, inv: Invoice | undefined, finished: boolean, advancePercent: number, now = new Date()): { kind: 'advance' | 'balance'; amount: number } | undefined {
+  if (inv) {
+    const status = invoiceStatus(inv, now);
+    if (status === 'paid') return undefined;
+    // An invoice made early, only to record the advance on, does not replace it.
+    if (finished || inv.remindedAt || status !== 'unpaid') return { kind: 'balance', amount: invoiceDue(inv) };
+  } else if (finished) return undefined;
+  const amount = advanceFor(q, advancePercent);
+  return amount > 0 ? { kind: 'advance', amount } : undefined;
 }

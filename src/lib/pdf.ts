@@ -1,8 +1,8 @@
 // Branded PDFs: estimates, quotations, tax invoices, handover certificates and test reports.
 // The PDF libraries load on demand so they don't slow down the website.
-import type { Customer, Job, QuoteLine, Settings, TestReport } from '@/types';
+import type { Customer, Invoice, Job, QuoteLine, Settings, TestReport } from '@/types';
 import { addMonths, amountInWords, formatDate, formatPhone, formatRs } from './utils';
-import { breakdown, lineAmount, totalsOf } from './quote';
+import { breakdown, invoiceDue, lineAmount, totalsOf } from './quote';
 import type { RowInput } from 'jspdf-autotable';
 import logoUrl from '@/assets/brand/logo-full.png';
 
@@ -170,6 +170,12 @@ function lineRows(lines: QuoteLine[]): RowInput[] {
     ...g.lines.map(row),
   ]);
 }
+
+export const downloadInvoicePdf = (i: Invoice, settings: Settings) =>
+  downloadDocPdf({
+    kind: 'Tax invoice', number: i.number, date: i.date, dueDate: i.dueDate, customer: i.customer, lines: i.lines, discount: i.discount, gstIncluded: i.gstIncluded,
+    payments: i.payments, payAmount: invoiceDue(i), settings,
+  });
 
 export async function downloadDocPdf(d: DocPdf): Promise<void> {
   const { jsPDF, autoTable } = await libs();
